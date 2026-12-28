@@ -143,6 +143,8 @@ public struct PageSnapshot: Sendable, Equatable {
     public var viewport: PageViewport?
     /// What the site says it offers to agents by itself. Its own words, so as little trusted as the rest of the page.
     public var offers: [SiteOffer] = []
+    /// Who is signed in there, when the page says it. The page's own words too.
+    public var account: String?
     /// Not a web page but the window of an app on this Mac.
     public var app: AppFacts?
 
@@ -174,6 +176,7 @@ public struct PageSnapshot: Sendable, Equatable {
         var page = PageSnapshot(tabID: tabID, docID: docID, seq: seq, url: url, title: title, elements: elements.map { $0.id == element.id ? element : $0 },
                                 text: text, hiddenFrames: hiddenFrames, drawn: drawn, readMs: readMs, viewport: viewport)
         page.offers = offers
+        page.account = account
         page.app = app
         page.busy = busy
         return page
@@ -219,6 +222,7 @@ public struct PageSnapshot: Sendable, Equatable {
         }
         var page = PageSnapshot(tabID: tabID, docID: docID, seq: seq, url: url, title: title, elements: now, text: text, hiddenFrames: hiddenFrames, drawn: drawn, readMs: readMs, viewport: viewport)
         page.offers = offers
+        page.account = account
         page.app = app
         page.busy = busy
         return page
@@ -239,6 +243,7 @@ public struct PageSnapshot: Sendable, Equatable {
             tabID: tabID, docID: docID, seq: seq, url: url ?? self.url, title: title, elements: sorted, text: text ?? self.text,
             hiddenFrames: hiddenFrames, drawn: drawn, readMs: readMs, viewport: viewport ?? self.viewport)
         page.offers = offers
+        page.account = account
         page.app = app
         page.busy = busy
         return page

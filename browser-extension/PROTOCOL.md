@@ -54,6 +54,7 @@ shown there, and an element that is called something else by now answers `stale_
 | `hover` | `tabId`, `id`, `docId` | `mutated` |
 | `press` | `tabId?`, `key` (such as `enter`, `escape`, `arrowdown`), `id?` + `docId?`, `focused?` (only when the cursor is still in that field) | `submitted?` (Enter sent a form), `typed?`, `mutated?` |
 | `tabs` | | `tabs`: `id`, `url`, `title`, `active`, `sensitive` (a bank or password site), and when known `idleMs` (since it was last in front), `shown` (in front in its window), `pinned`, `audible`, `muted`, `asleep`, `windowId`, `index`, `groupId`. `privateTabs`: how many private ones there are, never which |
+| `visited` | `name` | `url?`: where the owner usually goes for that name, from the browser's history. One address and nothing else of the history, never one with a bank, a login or a search in it. Nothing when they don't go there often |
 | `closeTabs` | `tabIds`, `sensitive?` (also bank and password sites), `leave?` | `closed` (`id`, `url`, `title`, and what is needed to bring it back), `stayed` (ids). One call to Chrome, and no waiting for the page in front |
 | `openTabs` | `tabs` (`url`, and optionally `windowId`, `index`, `pinned`), `active?`, `tabId?` (as for `openTab`) | `tabIds` |
 | `setTabs` | `tabIds`, `change` (`pin`, `unpin`, `mute`, `unmute`, `sleep`, `group`, `ungroup`, `newWindow`) | `tabIds` that changed |

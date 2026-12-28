@@ -123,7 +123,7 @@ struct CloudglideTestRunner {
             ("Words in a language the owner doesn't speak are heard again", { try VoiceModelTests.heardAgain() }),
             ("A new voice model takes over when it is ready, not before", { try await VoiceModelTests.keepsListening() }),
             ("The first voice model knows the Mac's language", VoiceModelTests.firstChoice)
-        ] + skybreakPageTests + listenerTests + browserHandsTests + agentBrowserTests + engineRepairTests + skybreakBrowserTests + updateTests + islandPlaceTests + hearingTests + rememberingTests + appPageTests + macAppTests + sameTasksTests + islandTests + auditTests + ownSoundTests + microphoneTests + liveWritingTests + wakeWordTests
+        ] + skybreakPageTests + listenerTests + browserHandsTests + agentBrowserTests + engineRepairTests + skybreakBrowserTests + updateTests + islandPlaceTests + hearingTests + rememberingTests + appPageTests + macAppTests + sameTasksTests + islandTests + auditTests + ownSoundTests + microphoneTests + liveWritingTests + wakeWordTests + smarterTests
         // With a real browser open, only the test that uses it.
         if ProcessInfo.processInfo.environment["SKYBREAK_E2E_BASE"] != nil { suite = skybreakBrowserTests }
         if let both = ProcessInfo.processInfo.environment["SKYBREAK_UPDATE"] { suite = [("Updates: from an older version to this one and back, with the real apps", { try await tryRealUpdate(both) })] }

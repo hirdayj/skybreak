@@ -325,6 +325,35 @@
     return hideNumbers(clean(name));
   }
 
+  let accountRead = { at: -10000, name: '' };
+  /**
+   * Who is signed in here, as the page itself says it: in its head, or on the button for the account at the top. '' when it doesn't say.
+   * Without it nobody can tell the owner's own profile from somebody else's. Read again every few seconds only, because it hardly ever changes.
+   */
+  function signedInAs() {
+    if (performance.now() - accountRead.at < 5000) return accountRead.name;
+    let name = '';
+    const said = document.querySelector('meta[name="user-login"], meta[name="current-user"], meta[name="username"]');
+    if (said) name = attr(said, 'content');
+    if (!name) {
+      const menus = document.querySelectorAll('button[aria-label], a[aria-label], summary[aria-label], [role="button"][aria-label], button[title], a[title]');
+      for (let i = 0; i < menus.length && i < 200 && !name; i++) {
+        const el = menus[i];
+        const label = attr(el, 'aria-label') || attr(el, 'title');
+        if (label.length > 160 || !/\b(account|user|profile)\b/i.test(label)) continue;
+        // At the top of the window or down its side. Further in, it is about somebody the page shows.
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0) || (r.top > 90 && r.left > 90)) continue;
+        // "Google Account: Sam Lee (sam@example.com)", "Account menu for Sam Lee".
+        const after = /\b(?:account|user|profile)\b(?: \w+)?(?::| for| of) +(.+)$/i.exec(label);
+        const own = after ? '' : attr(el, 'data-login') || (el.querySelector('[data-login]') ? attr(el.querySelector('[data-login]'), 'data-login') : '');
+        name = after ? after[1] : own;
+      }
+    }
+    accountRead = { at: performance.now(), name: hideNumbers(clean(name, 60)).replace(/^@/, '') };
+    return accountRead.name;
+  }
+
   /** What tells this control apart from others with its name: the heading of its row, card or group. */
   function containerContextFor(el, ownNormName) {
     const selectors = ['tr', '[role="row"]', 'fieldset', 'article', 'li', '[role="listitem"]', 'section', '[role="region"]', '[role="group"]'];
@@ -880,6 +909,8 @@
     out.ms = round(performance.now() - started);
     if (opaqueFrameMeta.length) out.opaqueFrameMeta = opaqueFrameMeta;
     if (webmcpTools.length) out.webmcpTools = webmcpTools;
+    const account = signedInAs();
+    if (account) out.account = account;
     return out;
   }
 

@@ -41,11 +41,24 @@ struct SpokenWords: View {
     var body: some View {
         let text = vm.shownWords
         let cut = vm.partialTranscript.isEmpty ? text.endIndex : text.index(text.startIndex, offsetBy: min(sure, text.count))
-        (Text(text[..<cut]).foregroundStyle(IslandLook.text) + Text(text[cut...]).foregroundStyle(IslandLook.guess))
-            .font(.system(size: 13))
-            .lineLimit(1)
-            .truncationMode(.head)
-            .onChange(of: vm.partialTranscript) { before, now in sure = SureWords.sure(before, now) }
+        let came = vm.partialTranscript.isEmpty ? vm.heardLine?.came : nil
+        HStack(spacing: 9) {
+            if text.isEmpty {
+                // From the first sound on. The words take its place as soon as there are any.
+                Text("Listening\u{2026}").font(.system(size: 13)).foregroundStyle(IslandLook.guess).fixedSize()
+            } else {
+                (Text(text[..<cut]).foregroundStyle(IslandLook.text) + Text(text[cut...]).foregroundStyle(IslandLook.guess))
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+            }
+            // What came of it, for as long as the words are there.
+            if let came {
+                Text(came.words).font(.system(size: 12, weight: .medium)).foregroundStyle(came == .ignored ? IslandLook.guess : IslandLook.lit)
+                    .fixedSize().layoutPriority(1).transition(.opacity)
+            }
+        }
+        .onChange(of: text) { before, now in sure = SureWords.sure(before, now) }
     }
 }
 

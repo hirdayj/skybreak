@@ -68,7 +68,7 @@ public struct WakeWord: Sendable, Equatable {
     }
 
     private static func isRequest(_ rest: String) -> Bool {
-        if MeantForMe.judge(rest, exact: false) == .clear || TurnTaking.classify(rest) == .stop { return true }
+        if MeantForMe.judge(rest, exact: false, afterName: true) == .clear || TurnTaking.classify(rest) == .stop { return true }
         let words = TurnTaking.words(rest)
         guard let first = words.first else { return false }
         return asking.contains(first) || words.count == 1 && (MeantForMe.asks.contains(first) || ["yes", "yeah", "no", "okay", "ok"].contains(first))

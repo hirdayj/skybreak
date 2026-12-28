@@ -51,7 +51,7 @@ public struct OpenRequest: Sendable, Equatable {
     public static func visit(_ request: String) -> OpenRequest? {
         let lead: Set<String> = ["please", "hey", "skybreak", "ok", "okay", "can", "could", "would", "you", "now", "just", "and", "then", "um", "uh", "oh", "yeah", "so", "also"]
         let words = Array(PageRisk.words(request).drop(while: lead.contains))
-        for start in [["go", "to"], ["take", "me", "to"], ["get", "me", "to"], ["head", "to"], ["pull", "up"], ["bring", "up"], ["visit"]] where words.count > start.count && Array(words.prefix(start.count)) == start {
+        for start in [["go", "to"], ["go", "on"], ["go", "into"], ["go", "over", "to"], ["head", "over", "to"], ["hop", "on"], ["jump", "to"], ["switch", "to"], ["switch", "over", "to"], ["take", "me", "to"], ["get", "me", "to"], ["head", "to"], ["pull", "up"], ["bring", "up"], ["visit"]] where words.count > start.count && Array(words.prefix(start.count)) == start {
             let name = words.dropFirst(start.count).drop(while: small.contains).filter { $0 != "please" }
             guard (1...4).contains(name.count), !notNames.contains(name[0]), !name.contains(where: linking.contains) else { return nil }
             return OpenRequest(name: name.joined(separator: " "), place: nil)
@@ -190,6 +190,14 @@ public struct OpenRequest: Sendable, Equatable {
         let hits = tabs.filter(fits)
         guard Set(hits.map { URL(string: $0.url)?.host ?? "" }).count == 1 else { return nil }
         return hits.first(where: \.active) ?? hits.min { ($0.idleMs ?? 0) < ($1.idleMs ?? 0) }
+    }
+
+    /// Whether the open tab is the one they mean. Not when it is only the front page of the maker, and they always go to another site of that name:
+    /// slack.com is open, and their Slack is app.slack.com.
+    public static func isFront(_ tab: PageTab) -> Bool { Places.frontPage(tab.url) != nil }
+    public static func isRight(_ tab: PageTab, usual: String?) -> Bool {
+        guard let usual, isFront(tab) else { return true }
+        return self.tab(for: usual, in: [tab]) != nil
     }
 
     /// An open tab on this site, so that opening it again doesn't lose the place. The front one wins.

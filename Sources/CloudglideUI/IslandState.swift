@@ -41,6 +41,11 @@ import SkybreakPage
     var wentOn: Bool { since > saidAt || settled }
     @Published private var settled = false
     private var settling: Task<Void, Never>?
+    /// The request takes long enough to say more about it: the island opens, with what was asked for on top and what it does below.
+    @Published private(set) var takesLong = false
+    /// It has been at this very thing for a while.
+    @Published private(set) var stays = false
+    private var waits: Task<Void, Never>?, sticks: Task<Void, Never>?
 
     /// The last thing it did, also after the steps are gone.
     private(set) var lastDone: String?
@@ -53,6 +58,26 @@ import SkybreakPage
         }
         if plan != nil { plan = nil }
         if !extras.isEmpty { extras = [] }
+        waits?.cancel()
+        waits = nil
+        sticks?.cancel()
+        sticks = nil
+        if takesLong { takesLong = false }
+        if stays { stays = false }
+    }
+
+    /// Starts to count. Nothing waits for it: whatever is done sooner stays one short line.
+    private func works() {
+        if stays { stays = false }
+        sticks?.cancel()
+        sticks = Self.wait { [weak self] in self?.stays = true }
+        if waits == nil, !takesLong { waits = Self.wait { [weak self] in self?.takesLong = true } }
+    }
+    private static func wait(_ then: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        Task {
+            do { try await Task.sleep(for: .seconds(Doing.after)) } catch { return }
+            then()
+        }
     }
 
     private var total: (job: Int, title: String, steps: Int) { (job, plan.map { $0.title.isEmpty ? title : $0.title } ?? title, max(plan?.steps.count ?? 0, steps.count)) }
@@ -60,6 +85,9 @@ import SkybreakPage
     /// A new request.
     func asks(_ request: String) {
         begin()
+        // Nothing of the last request may stand for this one.
+        lastDone = nil
+        since = Date()
         job += 1
         last = nil
         nextChoices = []
@@ -143,6 +171,7 @@ import SkybreakPage
         case .thinking, .acting, .verifying:
             since = Date()
             if steps.isEmpty { lastDone = nil }
+            works()
         default: break
         }
         switch state {
@@ -269,7 +298,7 @@ struct IslandShape {
             self.init(.answer, Self.card, IslandAnswer.height(ended.title, from: "\(ended.steps) steps", choices: false, under: false))
         } else if vm.islandIsBusy || vm.recentActivityLabel != nil {
             let rows = vm.cardRows, waits = vm.waitingRows
-            guard !vm.showsDone, rows.count >= 2 || !waits.isEmpty else { self.init(.working, Self.working, Self.bar); return }
+            guard !vm.showsDone, rows.count >= 2 || !waits.isEmpty || vm.island.takesLong && !rows.isEmpty else { self.init(.working, Self.working, Self.bar); return }
             self.init(.working, Self.card, Self.head + Self.row * CGFloat(rows.count + waits.count) + (waits.isEmpty || rows.isEmpty ? 0 : Self.gap) + (waits.isEmpty ? Self.foot : Self.foot - 4))
             self.rows = rows
             self.waits = waits
@@ -318,13 +347,23 @@ extension CloudglideViewModel {
         let steps = island.steps
         // Something real that isn't a step, such as "Reading 2 tabs". The next step takes its place.
         var reads: [CardRow] = []
-        if case .thinking(let label) = state, steps.count >= 2, !IslandState.isFiller(label) { reads = [CardRow(id: steps.count, text: label, mark: .now)] }
+        if case .thinking(let label) = state, steps.count >= 2 || island.takesLong, !IslandState.isFiller(label) { reads = [CardRow(id: steps.count, text: label, mark: .now)] }
+        // It takes a while and there is no step to show for it. Then it says what it is busy with, instead of nothing at all.
+        if reads.isEmpty, island.takesLong, islandIsBusy, pendingConfirmation == nil, let now = doing, steps.isEmpty || island.stays { reads = [CardRow(id: steps.count, text: now, mark: .now)] }
         // Until there is something new to say, it is still busy with the last one.
         let runs = reads.isEmpty && islandIsBusy && pendingConfirmation == nil
         let done = steps.enumerated().suffix(4).map { CardRow(id: $0.offset, text: $0.element, mark: runs && $0.offset == steps.count - 1 ? .now : .done) } + reads
         return done + island.extras.prefix(Self.mostRows - 4).enumerated().map { CardRow(id: 1_000 + $0.offset, text: $0.element, mark: .next) }
     }
     private static let mostRows = 7
+    /// How it works inside, in plain words. Nil during a step, because that says it already.
+    private var doing: String? {
+        switch state {
+        case .thinking(let label): Doing.words(label)
+        case .verifying: Doing.words("Checking")
+        default: nil
+        }
+    }
 
     /// What was asked for as well and has its own turn.
     var waitingRows: [CardRow] {
@@ -372,8 +411,11 @@ extension CloudglideViewModel {
     /// The last thing it did for the running request.
     var lastStep: String? { island.steps.last ?? island.lastDone }
 
-    /// What is being said, live, beside the island. Nothing else is ever there.
-    var shownWords: String { isListening || hearing.keyUp ? partialTranscript : "" }
+    /// They speak and there are no words yet. The voice model needs a moment for the first ones, and until then this says that it hears them.
+    var hearsWithoutWords: Bool { (isListening || hearing.keyUp) && (hearingSpeech || decodeTask != nil) && hearing.writing == nil && shownWords.isEmpty }
+
+    /// What is being said, live, beside the island, and during a task what was just said until it is sorted. Nothing else is ever there.
+    var shownWords: String { HeardLine.shown(heardLine, now: isListening || hearing.keyUp ? partialTranscript : "") }
 
     /// Sideways, so that all of it is on the screen.
     func islandShift(_ shape: IslandShape) -> CGFloat {

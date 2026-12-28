@@ -48,6 +48,14 @@ final class HearingState {
     /// When its name was said, and when it woke.
     var calledAt: Double?
     var wokeAt = 0.0
+    /// What was taken for talk with somebody else, and when.
+    var ignored: (text: String, at: Double)?
+    /// The apps on this Mac.
+    var apps = AppNames()
+    /// When "open Slack and ..." ended with a pause, and Slack was opened.
+    var leftOpen: Double?
+    /// When it went to rest by itself, until the owner knows.
+    var restedAt: Double?
     var quietJob: Task<Void, Never>?
     /// The last sentence that was heard awake. Its words count, also when they are read after it went to rest.
     var lastAwake: Int?
@@ -115,12 +123,15 @@ extension CloudglideViewModel {
         guard hearing.names.own.isEmpty, web.practice == nil else { return }
         let sites = Array(WebPages.savedPlaces.keys)
         Task { [weak self] in
-            let names = await Task.detached(priority: .utility) {
-                let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+            let (names, installed) = await Task.detached(priority: .utility) {
+                let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications",
+                               NSHomeDirectory() + "/Applications/Chrome Apps.localized"]
                 let apps = folders.flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }.filter { $0.hasSuffix(".app") }.map { String($0.dropLast(4)) }
-                return HeardNames(own: apps + sites)
+                return (HeardNames(own: apps + sites), AppNames(apps))
             }.value
-            if let self, hearing.names.own.isEmpty { hearing.names = names }
+            guard let self, hearing.names.own.isEmpty else { return }
+            hearing.names = names
+            hearing.apps = installed
         }
     }
 
@@ -143,7 +154,7 @@ extension CloudglideViewModel {
         let whole = TurnTaking.join(heldWords, text)
         // Half a sentence, a remark, or something that needs no model.
         guard Patience.quick.extraWaitMs(after: whole, speaking: spokenLanguages) == 0, !TurnTaking.goesOn(whole), TaskListener.sure(whole) == nil,
-              HeadStart.parts(whole, knows: web.places.knowsWhole) == nil, web.results(for: whole) == nil, let model = web.quickModel() else { return }
+              HeadStart.parts(whole, knows: knowsName) == nil, web.results(for: whole) == nil, let model = web.quickModel() else { return }
         // Exactly what `release` and `send` make of these words.
         let request = scrolling.meant(TurnTaking.withoutLead(whole))
         guard OpenRequest.visit(request).map({ web.places.knowsWhole($0.name) }) != true, OpenRequest.parse(request) == nil,
@@ -166,13 +177,21 @@ extension CloudglideViewModel {
         }
     }
 
+    /// It ignored this within the last minute, and here it is again.
+    func saysAgain(_ text: String) -> Bool {
+        guard !hearing.inCall, let (before, at) = hearing.ignored, MonotonicClock.nowMs() - at < 60_000 else { return false }
+        return MeantForMe.saysAgain(text, after: before)
+    }
+
     /// It was for somebody else. Nothing is done, and nothing is kept of it.
     func wasNotForMe(_ text: String, talk: Int, token: Int, timer: RequestTimer) async {
         conversation.drop(talk)
+        if !hearing.inCall { hearing.ignored = (text, MonotonicClock.nowMs()) }
         timer.route(Route(.page, .notForMe))
         web.record(timer.finish(.stopped))
         state = isListening ? .listening(partialTranscript: "") : .idle
-        // Without a word. A line about every sentence between two people would be worse than saying it again.
+        // Beside its words, for a moment. Without it nobody could tell that it was heard, and a line of its own about every sentence between two people would be worse.
+        heardBecame(.ignored, text)
         await startNext(after: token)
     }
 

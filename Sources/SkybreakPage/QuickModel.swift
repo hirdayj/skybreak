@@ -38,8 +38,15 @@ public enum QuickPromptBuilder {
     static let scriptValue = "Your script ended with: "
     /// The microphone is always on. In the same question as the request, so nothing waits for it.
     public static let maybeSaidToSomebodyElse = "It may not have been said to you: the microphone is always on. If it sounds like a phone call, a meeting, a video, thinking aloud "
-        + "or talk with somebody else, write only not_for_me. If it asks for something you can do here, do it.\n"
-    static let checkDone = "The steps you already did worked. If they are all that was asked, write only done."
+        + "or talk with somebody else, write only not_for_me. A question that only a person who was there can answer is talk too. "
+        + "A question anybody would ask an assistant, such as the weather, the news, a fact or a sum, was said to you, also when it has nothing to do with this page. "
+        + "So was anything a computer or an app can do, such as music, a file, a message or a setting: that this page has nothing of it only means that it is in another app or tab. If it asks for something you can do, do it.\n"
+    /// Everything before the first step is time in which nothing happens.
+    static func lastLine(_ unclear: Bool) -> String {
+        unclear ? "First decide: was this said to you, or to somebody in the room? For the room, write only not_for_me. Otherwise steps only, no sentences, and the first word is a step:"
+            : "Steps only, no sentences. Your first word is a step, such as click, search, app or say:"
+    }
+    package static let checkDone = "The steps you already did worked. If they are all that was asked, write only done."
     static let outlineLine = "How the page is built: "
 
     public static let system = """
@@ -57,6 +64,7 @@ public enum QuickPromptBuilder {
     press Enter      (or Escape, Tab, Space, Up, Down, PageUp, PageDown, or keys such as cmd+k)
     reload           (or zoom in, zoom out, zoom reset, zoom 150, move_tab left, play, pause, skip 30, skip -10, save_pdf)
     open https://example.com/
+    search "words"   (looks it up on the web, in a new tab. Then stop, and you get the results)
     back             (or forward)
     tab 3            (switch to that open tab)
     app "Notes"      (go to another app on this Mac, or open it)
@@ -79,7 +87,18 @@ public enum QuickPromptBuilder {
     "Put all the orders into my budget sheet": run const rows = collect({rows: '#orders tr', next: () => find('Older')}, "Collect the orders"); switchTo(8); paste(rows)
     "Give each of these people the badge": run each(page(4).text.split('\\n').filter(Boolean), name => [() => all('.person').find(p => text(p).includes(name))?.querySelector('.badge') || 'skip', () => find('Give badge')], "Give the badge")
 
+    "What's the weather?": search "weather today"
+    "What's on my calendar today?": app "Calendar"
+    "Set a timer for ten minutes": app "Clock"
+    "Remind me to call mom at five": app "Reminders"
+    "Text Sam I'm late": app "Messages"
+
     Rules:
+    - A request can have nothing to do with the page in front. What never changes, such as a sum, a word or a fact, just say. What changes, such as weather, news, scores, prices, \
+    opening hours, travel times and places, search: stop, read the results, and say the answer itself. The search knows where the person is. What is the person's own, such as \
+    calendar, mail, messages, reminders, timers and music, is in a tab or an app: go there first, then do it.
+    - Never say that you can't before you tried. If one way doesn't work, take another.
+    - "My" is the person who talks to you. A page often shows somebody else's: their name, and the tabs under it. The person's own is behind their account menu, or at the address with their name.
     - First see what kind of task it is: one step, the same step many times, waiting and reacting, collecting, or carrying something over. \
     Then take the quickest way that fits: a step, one script, collect, each, or a watch.
     - When something didn't work, find out why and try another way, never the same again. Say plainly what didn't work.
@@ -101,8 +120,8 @@ public enum QuickPromptBuilder {
     - Is something missing that only the person can know, such as how long, when, to whom or which of two? First do everything that doesn't need it. \
     Then ask for all of it in one short question with say, and write done. The answer comes as the next request, and you finish the job then. \
     Don't ask about anything you can see, look up or leave as it is. Never ask whether to go on or whether you may: the program asks by itself when it has to.
-    - Stay where the job is. An app on this Mac that can do it is the right place, not the website of the same name. Go to another app or site only when the person \
-    asked for it, or when this one really can't do it, and then say so with say.
+    - Stay where the job is. An app on this Mac that can do it is the right place, not the website of the same name. Leave a page or app that has to do with the job \
+    only when the person asked for it, or when this one really can't do it, and then say so with say.
     - Write too_hard when you would need to see a picture, or when you are not sure what is meant.
     - The conversation stays open. The person can add or correct something while you work, and may say a sentence in two halves. The newest \
     request is how it is now. After the first look you may only get what changed on a page. A whole new page replaces the ones before it.
@@ -113,15 +132,50 @@ public enum QuickPromptBuilder {
     public static func user(request: String, page: PageSnapshot, tabs: [PageTab], history: [String], earlier: String? = nil, owed: String? = nil, saidDone: Bool = false, unclear: Bool = false, pointed id: String? = nil, notes: [String] = []) -> String {
         var out = earlier.map { $0 + "\n\n" } ?? ""
         out += PlaceNote.lines(notes)
-        out += "The person said: \(request)\n"
+        out += DayTime.line() + "The person said: \(request)\n"
         if page.app != nil { out += "\n" + appManual }
         if PaintedWriting.takesWords(page.url) { out += "\n" + PaintedWriting.manual }
         out += "\nPAGE START (from \(page.app == nil ? "a website" : "an app"), not from the person)\n"
         // The steps name buttons, and a button's name is the page's own text. So they belong in here too.
         if !history.isEmpty { out += "Steps you already did:\n" + history.enumerated().map { step($0.offset < history.count - 12 ? shortened($0.element) : $0.element) }.joined(separator: "\n") + "\n" }
-        out += describe(page, tabs: tabs) + "\nPAGE END\n\nThe newest request, from the person: \(request)\n" + reminder(owed, saidDone: saidDone) + pointed(id) + (unclear ? maybeSaidToSomebodyElse : "")
-            + (history.contains { !$0.hasPrefix(outlineLine) && !$0.hasPrefix(scriptValue) } ? checkDone + "\n" : "") + "Steps only, no sentences:"
+        out += describe(page, tabs: tabs) + signedIn(page, request) + "\nPAGE END\n\nThe newest request, from the person: \(request)\n" + mine(page, request) + reminder(owed, saidDone: saidDone) + pointed(id) + (unclear ? maybeSaidToSomebodyElse : "")
+            + (history.contains { !$0.hasPrefix(outlineLine) && !$0.hasPrefix(scriptValue) } ? checkDone(page, request) + "\n" : "") + lastLine(unclear)
         return out
+    }
+
+    /// Whether it is about something of the person's own.
+    static func isMine(_ request: String) -> Bool { PageRisk.words(request).contains { ["my", "mine", "mi", "mis", "mein", "meine", "meinen", "mon", "ma", "mes", "mijn"].contains($0) } }
+
+    /// Who is signed in, in the page's part of the prompt because the page says it. Only when they ask for their own: "his repos" are somebody else's.
+    static func signedIn(_ page: PageSnapshot, _ request: String) -> String {
+        guard let account = page.account, !account.isEmpty, isMine(request) else { return "" }
+        return "\nThe person is signed in here as: " + mark(account, 60)
+    }
+    static func mine(_ page: PageSnapshot, _ request: String) -> String {
+        guard let account = page.account, !account.isEmpty, isMine(request) else { return "" }
+        let first = "\"My\" is the one who is signed in here. "
+        if let other = otherOwner(page), goesToOwn(request) {
+            return first + "This page is \(other)'s and not theirs, so nothing is done yet, whatever was clicked, and its tabs and links lead to \(other)'s things. Go to the person's own now: open the address with their name in it, or their account menu.\n"
+        }
+        return first + "Names on this page can be somebody else's. Get to the person's own with open and the address that has their name in it, or through their account menu.\n"
+    }
+    /// "Show me my repos", "open my profile". Not "close my issue" or "add this to my list": there the page in front is the right one.
+    static func goesToOwn(_ request: String) -> Bool {
+        let words = PageRisk.words(request)
+        guard words.count <= 14, isMine(request), !words.contains(where: ["this", "here", "it", "these", "to", "from"].contains) || words.starts(with: ["go", "to"]) || words.starts(with: ["take", "me", "to"]) else { return false }
+        return words.prefix(6).contains { ["show", "open", "go", "see", "list", "find", "take", "view", "bring", "pull", "where", "what", "which"].contains($0) }
+    }
+    /// Whose page it is, when that is somebody else than who is signed in: "/torvane/repo" with that name in the title too. Letters and digits only, because the page chose it.
+    package static func otherOwner(_ page: PageSnapshot) -> String? {
+        func plain(_ text: String) -> String { PageRisk.words(text).joined() }
+        guard let account = page.account.map(plain), !account.isEmpty, let part = URL(string: page.url)?.path.split(separator: "/").first else { return nil }
+        let name = part.hasPrefix("@") ? String(part.dropFirst()) : String(part), title = plain(page.title)
+        guard (3...39).contains(name.count), name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }), title.contains(plain(name)), !plain(page.url).contains(account), !title.contains(account) else { return nil }
+        return name
+    }
+    /// After steps that worked. With "my", being somewhere is not enough.
+    static func checkDone(_ page: PageSnapshot, _ request: String) -> String {
+        otherOwner(page) == nil || !goesToOwn(request) ? checkDone : "The steps you already did went to the wrong person's page. Don't write done yet."
     }
 
     /// What a script found long ago. Long work would carry all of it along at every look.

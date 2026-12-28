@@ -226,4 +226,12 @@ public enum TabTalk {
         guard words.contains("tabs") || words.contains("tab") || words.contains("pestanas") else { return false }
         return !words.contains("key")
     }
+
+    /// "Show me the tab with the recipe": they want it in front of them, and not to hear about it.
+    package static func shows(_ request: String) -> Bool {
+        let words = PageRisk.words(request)
+        guard isAboutTabs(request), words.count <= 16, let verb = words.firstIndex(where: { ["show", "switch", "bring", "pull", "take", "go", "jump", "open", "find"].contains($0) }) else { return false }
+        return verb <= 4 && !words.contains("how") && !words.contains("close")
+    }
+    static let mustShow = "the person wants that tab in front of them, and hearing about it isn't seeing it. Write tab with its number, also when it is \"this one\" already: its window may be behind another. Then write done"
 }

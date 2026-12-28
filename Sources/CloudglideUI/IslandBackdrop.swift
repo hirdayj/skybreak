@@ -43,7 +43,7 @@ struct IslandBackdrop: View {
                     .transition(.opacity)
             }
             // Live, whatever the island shows.
-            if !vm.shownWords.isEmpty { words(shape, shift: shift).transition(.opacity) }
+            if !vm.shownWords.isEmpty || vm.hearsWithoutWords { words(shape, shift: shift).transition(.opacity) }
         }
         .animation(reduced ? nil : .smooth(duration: 0.32), value: shape.width)
         .animation(reduced ? nil : .smooth(duration: 0.32), value: shape.height)
@@ -51,7 +51,7 @@ struct IslandBackdrop: View {
         .animation(reduced ? nil : .smooth(duration: 0.4), value: hears)
         .animation(reduced ? nil : .easeOut(duration: 0.15), value: vm.isExpanded)
         .animation(reduced ? nil : .easeOut(duration: 0.15), value: vm.showsParticles)
-        .animation(reduced ? nil : .easeOut(duration: 0.15), value: vm.shownWords.isEmpty)
+        .animation(reduced ? nil : .easeOut(duration: 0.15), value: vm.shownWords.isEmpty && !vm.hearsWithoutWords)
         .frame(width: Self.size.width, height: Self.size.height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

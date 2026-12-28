@@ -553,7 +553,8 @@ public struct PageLane: Sendable {
                 } catch PageBrowserError.pageAsks {
                     return .ended(Self.pageAsksLine, steps: steps)
                 } catch PageBrowserError.sensitiveSite {
-                    if !TabTalk.isAboutTabs(task.text) { return .ended(Self.sensitiveLine, steps: steps) }
+                    // The weather has nothing to do with the bank in front. That stays unread, and the rest goes on without it.
+                    if !TabTalk.isAboutTabs(task.text), !LookUp.isAboutTheWorld(task.text) { return .ended(Self.sensitiveLine, steps: steps) }
                 } catch {
                     if Task.isCancelled { return .stopped }
                     unreadable = true
@@ -574,7 +575,7 @@ public struct PageLane: Sendable {
                     inbox.paid()
                 }
                 // A big copy or a paste works on a page that draws itself too.
-                if page.needsPicture, !TabTalk.isAboutTabs(task.text), !Chore.sounds(task.text), !Chore.goesOn(task.text),
+                if page.needsPicture, !LookUp.isAboutTheWorld(task.text), !TabTalk.isAboutTabs(task.text), !Chore.sounds(task.text), !Chore.goesOn(task.text),
                    !(PaintedWriting.takesWords(page.url) && PaintedWriting.sounds(task.text)) { return .handOver(.needsPicture, steps: steps, page: page) }
             }
 
@@ -599,6 +600,8 @@ public struct PageLane: Sendable {
             var noted = false
             /// The owner said something: steps that were planned but not done are dropped.
             var newWords = false
+            /// The last thing it did was go to another app, and it hasn't seen that one yet.
+            var onlyWent = false
             var again = false
             // A long thought is work too. Gone, and over with, before the first step shows.
             var thinks: Task<Void, Never>? = Task { [reads, limits] in
@@ -720,6 +723,7 @@ public struct PageLane: Sendable {
                         }
                         history.append(label)
                         noEffect = nil
+                        if case .inApp(.go) = action { onlyWent = steps.count == 1 } else { onlyWent = false }
                         made.append(KeptSteps.Made(action: action, page: page))
                         if Self.counts(action, for: inbox.owed) { inbox.paid() }
                         if await hands.foundAgain { pageIsOld = true }
@@ -792,7 +796,7 @@ public struct PageLane: Sendable {
                 if steps.isEmpty, answer == nil, answers.isEmpty, !sentBack, inbox.owed == nil, !inbox.hasNews {
                     sentBack = true
                     left = max(left, 1)
-                    history.append("Problem: you did nothing and said nothing. Do it now. If it is so already, say that in one short sentence")
+                    history.append("Problem: " + (TabTalk.shows(task.text) ? TabTalk.mustShow : "you did nothing and said nothing. Do it now. If it is so already, say that in one short sentence"))
                     continue
                 }
                 if steps.isEmpty, answer == nil, answers.isEmpty { return .handOver(.tooHard, steps: steps, page: lastPage) }
@@ -801,6 +805,13 @@ public struct PageLane: Sendable {
                     if failures >= limits.failures { return .handOver(.tooHard, steps: steps, page: lastPage) }
                     left = max(left, 1)
                     history.append("Problem: this was a question, and you haven't answered it yet. Find out, then use say")
+                    continue
+                }
+                // "Queue up a song": it opened Music, and nothing is in the queue. It can't know that it is done before it has seen that app.
+                if onlyWent, inbox.owed == nil, !inbox.hasNews, OpenRequest.parse(task.text) == nil, OpenRequest.visit(task.text) == nil {
+                    isTidy = false
+                    left = max(left, 1)
+                    history.append("Problem: you only went to that app. Here it is now. Do in it what was asked, or say what is in the way")
                     continue
                 }
                 if inbox.owed == nil, !inbox.hasNews, let why = Self.isNoEnd(spoke, to: task.text, steps: steps, shown: shown, sentBack: sentBack) {
@@ -885,6 +896,11 @@ public struct PageLane: Sendable {
         if EndOfJob.isPromise(spoke) {
             return "you said what you are going to do, and nothing does it. Do it now, in steps. If it is done already, write only done. If it can't be done, say what is in the way"
         }
+        if !sentBack, steps.isEmpty, shown == 0, !TurnTaking.isQuestion(spoke), EndOfJob.givesUp(spoke) {
+            return "you gave up before you tried anything. If it can be looked up, write search \"...\" and read the results. If it is the person's own, go to the app or the tab that has it. "
+                + "Only if you really tried and it can't be done, say what is in the way"
+        }
+        if !sentBack, steps.isEmpty, shown == 0, !spoke.isEmpty, !TurnTaking.isQuestion(spoke), TabTalk.shows(request) { return TabTalk.mustShow }
         if !sentBack, steps.isEmpty, shown == 0, !spoke.isEmpty, !TurnTaking.isQuestion(spoke), EndOfJob.wantsToSee(request) {
             return "the person wants to see it, and it isn't on the screen yet. Open the one you chose, or bring it into view with hover, and say your answer again. If there is nothing to show, only say it again"
         }

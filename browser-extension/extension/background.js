@@ -6,6 +6,7 @@ import {
 } from './lib/protocol.js';
 import { cleanHostList, pagePolicy, subframeMayBeListed } from './lib/sites.js';
 import { TabSet } from './lib/tabset.js';
+import { VISITED_DAYS, searchesFor, usualPlace } from './lib/visited.js';
 import { PageDebugger } from './lib/debug.js';
 import { watch } from './lib/watch.js';
 import { More } from './lib/more.js';
@@ -714,7 +715,9 @@ async function switchTab(params) {
   const { tab } = await targetTab(params);
   if (tab.incognito && !status.incognitoAllowed) throw new BridgeError('incognito', 'Skybreak does not use private windows.');
   await chrome.tabs.update(tab.id, { active: true });
-  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  // A window in the Dock shows nothing, whichever tab is in front in it.
+  const win = await chrome.windows.get(tab.windowId).catch(() => null);
+  await chrome.windows.update(tab.windowId, win && win.state === 'minimized' ? { state: 'normal', focused: true } : { focused: true }).catch(() => {});
   return { tabId: tab.id };
 }
 
@@ -857,6 +860,18 @@ async function search(params) {
   return { tabId: tab.id, reused: Boolean(empty), navigated: true };
 }
 
+/** Where the owner usually goes for this name, out of the browser's own history. Only that one address is told. */
+async function visited(params) {
+  const name = typeof params.name === 'string' ? params.name.slice(0, 80) : '';
+  const searches = searchesFor(name);
+  if (!searches.length) throw new BridgeError('bad_request', 'There is no name.');
+  if (!chrome.history) return {};
+  const startTime = Date.now() - VISITED_DAYS * 86400000;
+  const found = await Promise.all(searches.map((text) => chrome.history.search({ text, startTime, maxResults: 1000 })));
+  const url = usualPlace(name, found.flat(), Date.now(), extraSensitiveHosts);
+  return url ? { url } : {};
+}
+
 async function handle(msg) {
   const { method, params } = parseRequest(msg);
   switch (method) {
@@ -937,6 +952,8 @@ async function handle(msg) {
       return openTab(params);
     case 'search':
       return search(params);
+    case 'visited':
+      return visited(params);
     default:
       throw new BridgeError('unknown_method', `Unknown method: ${method}`);
   }

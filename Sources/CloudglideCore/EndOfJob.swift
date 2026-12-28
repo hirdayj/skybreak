@@ -32,6 +32,15 @@ public enum EndOfJob {
         + "|aucune?|pas (?:trouv\u{00E9}|de r\u{00E9}sultats?)|(?:trouve|vois) pas|geen (?:\\w+ )?(?:resultaten|treffers)|niet (?:gevonden|vinden|zien)"
         + ")\\b"
 
+    /// "I can't reach the weather from here", "I don't have access to your calendar". Fine after a try. Before one it is only giving up. "I can't find it" is no giving up: it looked.
+    public static func givesUp(_ reply: String) -> Bool {
+        reply.replacingOccurrences(of: "\u{2019}", with: "'").lowercased().range(of: gaveUp, options: .regularExpression) != nil
+    }
+
+    private static let gaveUp = "(?:\\b(?:i|we) (?:can't|cannot|can not|couldn't|could not|don't have|do not have|am not able|am unable|'m not able|'m unable)\\b(?! (?:\\w+ )?(?:find|found|tell)\\b)"
+        + "|\\bi'm (?:not able|unable)\\b|\\b(?:you'd|you'll|you will|you would) (?:need|have) to (?:check|look|go|open|use|ask|visit)\\b|\\b(?:isn't|is not|aren't) (?:something i can|available (?:here|on this page|from here))"
+        + "|\\bno (?:puedo|tengo acceso)\\b|\\bich (?:kann|habe) (?:\\w+ ){0,4}(?:nicht|keinen zugriff)\\b|\\bje ne peux pas\\b|\\bn\u{00E3}o (?:posso|consigo)\\b|\\bnon posso\\b|\\bik kan (?:\\w+ ){0,4}niet\\b)"
+
     /// "Look for the best one here", "show me the cheapest": the owner wants it in front of them, not only its name.
     public static func wantsToSee(_ request: String) -> Bool {
         let own = Array(TurnTaking.words(request).drop { around.contains($0) })

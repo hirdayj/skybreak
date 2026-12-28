@@ -30,6 +30,7 @@ extension CloudglideViewModel {
     func wake() {
         guard asleep else { return }
         asleep = false
+        hearing.restedAt = nil
         live = true
         isListening = true
         hearing.keyUp = false
@@ -68,6 +69,15 @@ extension CloudglideViewModel {
         audioLevel = 0
     }
 
+    /// It went to rest by itself, and the owner didn't notice: they talk, and nothing comes. Said once, and only soon after, because later it is somebody else.
+    /// `samples`: how long they spoke. Nothing of what was said is used for it.
+    func saysThatItRests(after samples: Int) {
+        guard samples > 16_000, let since = hearing.restedAt else { return }
+        hearing.restedAt = nil
+        guard MonotonicClock.nowMs() - since < 600_000 else { return }
+        showAmbientToast("I was resting. Say \u{201C}\(wakeWord.name)\u{201D} first.")
+    }
+
     /// Counts from the last request that was one. A TV doesn't keep it awake: what wasn't meant for it is forgotten.
     func restWhenQuiet() {
         hearing.quietJob?.cancel()
@@ -77,7 +87,11 @@ extension CloudglideViewModel {
             while true {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled, let self, isListening, restAfter > 0 else { return }
-                if isQuiet(now: MonotonicClock.nowMs()) { return wakes ? rest() : micOff() }
+                guard isQuiet(now: MonotonicClock.nowMs()) else { continue }
+                guard wakes else { return micOff() }
+                rest()
+                hearing.restedAt = MonotonicClock.nowMs()
+                return
             }
         }
     }

@@ -60,6 +60,7 @@ public actor ExtensionPageBrowser: PageBrowser {
                                 elements: wire.elements, text: wire.text ?? "", hiddenFrames: wire.opaqueFrames?.count ?? 0, drawn: wire.drawn ?? false, readMs: ms, viewport: wire.place)
         }
         page.busy = wire.busy ?? false
+        page.account = wire.account
         secret = wire.secureRects ?? []
         page.offers = (wire.webmcpTools ?? []).prefix(20).compactMap { offer in
             guard let name = offer.name, !name.isEmpty else { return nil }
@@ -73,6 +74,15 @@ public actor ExtensionPageBrowser: PageBrowser {
     public func tabList() async throws -> TabList {
         let wire = try await tabCall(.tabs, BridgeParams(), as: WireTabs.self, timeout: 1.5)
         return TabList(wire.tabs.map(\.tab), privateTabs: wire.privateTabs ?? 0)
+    }
+
+    /// Where the owner usually goes for this name, as the address bar would fill it in. Nil when they hardly ever do, and from an older extension.
+    /// It never takes longer than `atMost` seconds: opening something mustn't wait for it.
+    public func usualPlace(of name: String, atMost: Double) async -> String? {
+        var params = BridgeParams()
+        params.name = name
+        guard let found = try? await tabCall(.visited, params, as: WireVisited.self, timeout: atMost).url, let url = URL(string: found), ["http", "https"].contains(url.scheme ?? "") else { return nil }
+        return found
     }
 
     public func closeTabs(_ ids: [Int]) async throws -> ClosedTabs {
@@ -418,7 +428,11 @@ public actor ExtensionPageBrowser: PageBrowser {
             case .switchTab(let id), .closeTab(let id):
                 params = BridgeParams()
                 params.tabId = id
-                if case .switchTab = action { _ = try await ask(.switchTab, params) } else { _ = try await ask(.closeTab, params) }
+                if case .switchTab = action {
+                    _ = try await ask(.switchTab, params)
+                    // The tab is in front in its window now. The browser may still be behind another app, and then nobody sees it.
+                    connection.comesForward()
+                } else { _ = try await ask(.closeTab, params) }
                 return PageEffect(changed: true, newPage: true)
             // BrowserHands uses the calls above for these.
             case .closeTabs, .openTabs, .changeTabs, .reopenTabs, .upload, .show, .inApp, .run, .say, .done, .tooHard, .notForMe:

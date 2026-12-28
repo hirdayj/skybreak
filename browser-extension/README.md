@@ -25,6 +25,7 @@ extension  <- messages from the browser ->  skybreak-browser-host  <- a socket o
 - `extension/background.js` answers the app's requests about tabs and pages.
 - `extension/content.js` goes into a page the first time the app asks about it. It lists the controls you can see, and acts on them by id, never by position.
 - `extension/more.js` and `extension/lib/more.js` hold what is only asked for now and then: showing how, files, pictures, drags, videos and PDFs. They are loaded when first needed. `extension/typed.js` looks for typed text that would be lost.
+- `extension/lib/visited.js` finds where you usually go. When you say "open Slack", it looks in the browser's history, the way the address bar does, and gives the app one address. Nothing else of your history leaves the browser, and no model ever sees it.
 - `skybreak-browser-host` is started by the browser and passes messages on unchanged (`Sources/SkybreakBrowser`).
 - At every launch the app puts the extension in `~/Library/Application Support/Skybreak/Browser extension`, and a small file named `app.skybreak.browser.json` in each browser's `NativeMessagingHosts` folder, so the browser knows where the program is. Only this extension's id may use it: don't change `key` in `manifest.json`.
 

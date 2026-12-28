@@ -3,6 +3,7 @@ import Foundation
 import os
 #endif
 import CloudglideCore
+import SkybreakPage
 
 public enum DecisionPrompt {
     public static func buildSystemInstructions(places: DecisionPlaces = .pixels) -> String {
@@ -56,6 +57,9 @@ public enum DecisionPrompt {
         1. Coordinates (x, y, toX, toY, rect) MUST be in the attached screenshot's exact pixel dimensions (0..imageWidth, 0..imageHeight), origin top-left.
         2. Never invent coordinates if you can use openApp (supports installed app names OR direct https:// URLs), focusApp, or keyboard shortcuts reliably.
         3. Screen evaluation or explanation questions (e.g. "does this work?", "what is this?", in any language): put a brief answer in spokenReply based strictly on visible screen evidence, with no private reasoning. Also add a highlightBox on the relevant screen region when that makes the answer clearer. Do not click or modify the desktop (actions: [], done: true, needsVerification: false).
+           - A question that has nothing to do with the screen: what you know for certain and what never changes, just answer. What changes or what you aren't certain of (weather, news, scores, prices, opening hours, travel times, places), look up: openApp with "https://www.google.com/search?q=..." and only words from the question, look at the results (needsVerification: true), then say the answer itself. What is the user's own (calendar, mail, messages, reminders, timers, music, settings) is in an app on this Mac: open it, look, and do it. The date and the time are given with the request.
+           - Never say that you can't see, reach, check or do something before you tried.
+           - "My" is the user: their own repos, profile, orders. What is on the screen is often somebody else's. Compare the name with who is signed in (the account menu), and don't say it is done before it is really theirs.
         4. Pointing and drawing over the screen ("point to...", "where is...", "circle...", "draw...", "señala...", "marca...", "circula...", "subraya...", "dibuja..."):
            - To show the user something, use highlightBox with a rect tight around it: a button, a row, a word, a line of text, a panel. Everything else gets darker, so one or two are enough. Use callout (point + concise note) for a few words beside something.
            - Use freehand (ordered points: [{"x":...,"y":...}, ...] or multi-stroke strokes: [[{"x":...,"y":...}, ...], ...]) only when they ask for a drawing: sketches, handwritten lists, checkmarks, doodles. Choose its colorHex to fit.
@@ -90,6 +94,8 @@ public enum DecisionPrompt {
     public static func buildUserPrompt(context: TurnContext, places: DecisionPlaces = .pixels) -> String {
         var parts: [String] = []
         parts.append("User instruction: \(context.userInstruction)")
+        // A model on its own thinks it is the day it was made.
+        parts.append(DayTime.line().trimmingCharacters(in: .newlines))
         parts.append(places == .thousand ? "Screen picture: 1000 across, 1000 down, whatever its shape (frame #\(context.frame.sequence))" : "Screen image size: \(context.frame.imageWidth)x\(context.frame.imageHeight) px (display \(context.frame.display.displayID), scale \(context.frame.display.scaleFactor)x, frame #\(context.frame.sequence))")
         if context.frame.closeUpHeight > 0 {
             parts.append("Below the screenshot, \(places == .thousand ? "in the lowest \(context.frame.closeUpHeight * 1_000 / max(1, context.frame.imageHeight + context.frame.closeUpHeight)) of the 1000" : "from y = \(context.frame.imageHeight) on"), is the close-up you asked for. It is only for reading.")

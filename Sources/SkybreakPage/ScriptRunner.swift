@@ -61,6 +61,7 @@ public enum ScriptTools {
         reopenTabs: () => { call('reopenTabs'); },
         switchTo: (tab) => { call('switchTo', id(tab)); },
         open: (where) => { call('open', address(where)); },
+        search: (what) => { call('search', String(what)); },
         pin: change('pin'), unpin: change('unpin'), mute: change('mute'), unmute: change('unmute'), sleep: change('sleep'),
         group: change('group'), ungroup: change('ungroup'), newWindow: change('newWindow'),
         click: (x) => {
@@ -193,6 +194,7 @@ public enum ScriptTools {
     tabs()              every open tab: {id, title, site, address, front, shown, minutes, pinned, playing, muted, asleep, window, group}. \
     front is the one the person sees, minutes is how long ago it was last used
     closeTabs(list)  switchTo(tab)  reopenTabs()  openTabs(addresses)  open(address)
+    search("words")     looks it up on the web in a new tab. Then page() has the results
     pin(list)  unpin(list)  mute(list)  unmute(list)  sleep(list)  group(list)  ungroup(list)  newWindow(list)
     readTabs(list)      the text of several tabs at once: [{id, title, text}]
     page()              the page in front: {title, address, text, controls: [{id, role, name, value, context, href, options}]}. page(tab) for another tab

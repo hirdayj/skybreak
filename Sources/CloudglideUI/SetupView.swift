@@ -351,7 +351,7 @@ struct SetupView: View {
         .disabled(vm.islandIsBusy)
         .accessibilityHint("Listen")
         .padding(.top, 8)
-        if !vm.partialTranscript.isEmpty { Text(vm.partialTranscript).font(.system(size: 15)).lineLimit(2).multilineTextAlignment(.center) }
+        if !vm.shownWords.isEmpty { Text(vm.shownWords).font(.system(size: 15)).lineLimit(2).multilineTextAlignment(.center) }
     }
 }
 

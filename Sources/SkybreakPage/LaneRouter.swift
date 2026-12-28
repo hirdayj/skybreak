@@ -79,6 +79,8 @@ public enum LaneRouter {
             let words = PageRisk.words(request)
             if !words.contains(where: big.contains), words.count <= 60 { return context.quickModelReady ? Route(.page, .aboutTabs) : Route(.deep, .noQuickModel) }
         }
+        // Whatever is in front has nothing to do with it, so how that has to be read doesn't matter.
+        let away = LookUp.isAboutTheWorld(request) && context.quickModelReady
         // Without the extension, a browser is an app like any other.
         let onPage = context.browserInFront && context.extensionConnected
         if !onPage, !context.appsReadable { return Route(.deep, context.browserInFront ? .noExtension : .notInBrowser) }
@@ -89,8 +91,9 @@ public enum LaneRouter {
         // One script can do a long list of small things. Reading and judging many of them is still for the deeper model.
         let chore = Chore.sounds(request) && context.quickModelReady
         // Before the ones that need a picture: a big copy works on a page that draws itself too.
-        if Chore.isLong(words.joined(separator: " ")), context.quickModelReady { return Route(.deep, .bigTask) }
+        if !away, Chore.isLong(words.joined(separator: " ")), context.quickModelReady { return Route(.deep, .bigTask) }
         if onPage, context.quickModelReady, PaintedWriting.takesWords(context.address), PaintedWriting.sounds(request) { return Route(.page, .shortPageRequest) }
+        if away, words.count <= mostWords { return Route(.page, onPage ? .shortPageRequest : .shortAppRequest) }
         if onPage, PageSites.drawsItself(context.address) { return Route(.deep, .needsPicture) }
         if needsPicture(line, first: words.first ?? "") { return Route(.deep, .needsPicture) }
         if big.contains(where: { line.contains(" " + $0 + " ") }) { return Route(.deep, .bigTask) }
@@ -107,8 +110,9 @@ public enum LaneRouter {
     private static let startsDictation: Set<String> = ["saying", "says", "write", "type"]
 
     static func isExactCommand(_ request: String, in context: RouteContext) -> Bool {
-        if PageCommand.target(in: request) != nil || UndoBook.isAsked(request) { return true }
-        if context.browserReachable, TabCommand.parse(request) != nil { return true }
+        if PageCommand.target(in: request) != nil || UndoBook.isAsked(request) || DayTime.answer(to: request) != nil || MacCommand.parse(request) != nil { return true }
+        // A tab can be shown from any app, not only with the browser in front.
+        if context.browserReachable, TabCommand.parse(request) != nil || PageCommand.parse(request)?.isTab == true { return true }
         if let open = OpenRequest.parse(request) {
             if open.place != nil || open.newTab { return true }
             // Cloudglide's own rules leave out every name with "YouTube" in it. Here it is a name like any other.

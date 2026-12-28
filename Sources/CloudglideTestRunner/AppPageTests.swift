@@ -12,6 +12,7 @@ var appPageTests: [(String, () async throws -> Void)] {
         ("The rules of an app decide, not those of a page", testAppRules),
         ("Menus and app keys never reach a web page", testAppStepsOnAPage),
         ("From a page to an app and back in one task", testPageToApp),
+        ("Going to an app isn't doing what was asked there", testOnlyWentThere),
         ("A menu goes to the app the script is in by now", testStartsWithAMenu),
         ("The connected browser is used through its extension, also when it is called an app", testBrowserByName),
         ("A request in an app needs no picture", testAppRoutes),
@@ -179,6 +180,18 @@ private func testPageToApp() async throws {
     let inApp = await app.did, onSite = await site.did
     try expectEqual(inApp, [.inApp(.go("Setup")), .type(id: "e3", text: "Sam")])
     try expectEqual(onSite, [.open(url: "https://shop.example/"), .click(id: "e3")])
+}
+
+/// "Queue up a song": it opened the app, said that it was on its way, and nothing was in the queue.
+private func testOnlyWentThere() async throws {
+    let app = MadeUpApp(), model = Words(["app \"Setup\"\nsay \"Done, it's there.\"\ndone", "type e3 \"Sam\"\ndone"])
+    let result = await lane(MacPages(apps: app, web: MadeUpSite(), startsInApp: false), model).run("Put Sam in the setup app")
+    try expectEqual(result, .worked(answer: nil, steps: ["Go to Setup", "Type in \u{201C}Name\u{201D}"]))
+    // When going there was all of it, that is the end.
+    let other = Words(["app \"Setup\"\ndone"])
+    let opened = await lane(MacPages(apps: MadeUpApp(), web: MadeUpSite(), startsInApp: false), other).run("Switch to Setup")
+    try expectEqual(opened, .worked(answer: nil, steps: ["Go to Setup"]))
+    try expectEqual(other.prompts.count, 1)
 }
 
 private func testBrowserByName() async throws {

@@ -226,6 +226,10 @@ public actor BrowserHands {
         if case .type(_, let text) = action, judged.tier == .reversible, carriesText(text, to: page) {
             judged = SafetyAssessment(tier: .consequential, reason: "This puts words from another site or app into \(pageWords(page.place, max: 60)).")
         }
+        // Read somewhere else, and it would go to the search engine.
+        if case .search(let text) = action, judged.tier == .reversible, carriesText(text, to: PageLane.nowhere) {
+            judged = SafetyAssessment(tier: .consequential, reason: "This would search for words from another site or app.")
+        }
         switch judged.tier {
         case .forbidden: return .refusedByPage(judged.reason)
         case .consequential:
@@ -721,6 +725,9 @@ public actor BrowserHands {
         case "open":
             guard let url = text(0).flatMap(ActionParser.webAddress) else { return Self.problem("that is not a web address") }
             return await finish(.open(url: url), on: page)
+        case "search":
+            guard let words = text(0)?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty, words.count <= 200 else { return Self.problem("search for what?") }
+            return await finish(.search(words), on: page)
         case "back": return await finish(.back, on: page)
         case "forward": return await finish(.forward, on: page)
         case "press", "scroll":

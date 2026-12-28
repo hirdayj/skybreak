@@ -7,7 +7,7 @@ export const HOST_NAME = 'app.skybreak.browser';
 
 export const METHODS = Object.freeze([
   'hello', 'state', 'snapshot', 'click', 'type', 'select', 'scroll', 'focus', 'inspect',
-  'navigate', 'openTab', 'search', 'readText', 'waitSettled',
+  'navigate', 'openTab', 'search', 'visited', 'readText', 'waitSettled',
   'tabs', 'switchTab', 'closeTab', 'back', 'forward', 'hover', 'press', 'reload',
   'closeTabs', 'openTabs', 'setTabs', 'readTabs', 'unsavedTabs',
   'evaluate', 'watch', 'outline', 'pasteSpot', 'paste', 'copyAll', 'realKeys', 'picture', 'letGo',

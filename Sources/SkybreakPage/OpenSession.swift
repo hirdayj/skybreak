@@ -84,7 +84,7 @@ extension QuickPromptBuilder {
             // Asked at the first pause, and then they went on talking. See `EarlyAnswer`.
             if look.id == last.id { out += "The last request wasn't the whole sentence. Nothing you wrote for it was done.\n\n" }
             if let earlier = look.talk.before(look.id, since: last.id) { out += earlier + "\n\n" }
-            out += "The person said now: \(look.request)\n\n"
+            out += DayTime.line() + "The person said now: \(look.request)\n\n"
         }
         // Another place, or a note that was just made.
         out += PlaceNote.lines(look.notes.filter { !last.notes.contains($0) })
@@ -94,12 +94,12 @@ extension QuickPromptBuilder {
         let steps = sameRequest ? Array(look.history.dropFirst(last.history.count)) : look.history
         if !steps.isEmpty { out += "What your last steps did:\n" + steps.map(step).joined(separator: "\n") + "\n" }
         out += changes(from: last.page, to: look.page, tabs: look.tabs) ?? "This is a whole page. It replaces every page before it, and their ids are gone.\n" + describe(look.page, tabs: look.tabs)
-        out += "\nPAGE END\n\nThe newest request, from the person: \(look.request)\n"
-        if sameRequest { out += "Go on with what is left of it, and don't repeat what is done. " + (steps.isEmpty ? "\n" : checkDone + "\n") }
+        out += signedIn(look.page, look.request) + "\nPAGE END\n\nThe newest request, from the person: \(look.request)\n" + mine(look.page, look.request)
+        if sameRequest { out += "Go on with what is left of it, and don't repeat what is done. " + (steps.isEmpty ? "\n" : checkDone(look.page, look.request) + "\n") }
         out += reminder(look.owed, saidDone: look.saidDone)
         out += pointed(look.pointed)
         if look.unclear { out += maybeSaidToSomebodyElse }
-        return out + "Steps only, no sentences:"
+        return out + lastLine(look.unclear)
     }
 
     /// Comes after the page, on the person's side of the prompt.

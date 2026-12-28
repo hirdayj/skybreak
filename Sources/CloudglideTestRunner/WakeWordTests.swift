@@ -19,11 +19,11 @@ private func testWakeWords() async throws {
     let word = WakeWord()
     func rest(_ text: String, whole: Bool = true, asleep: Bool = true, _ word: WakeWord = WakeWord()) -> String? { word.rest(of: text, whole: whole, asleep: asleep) }
     for (text, wanted) in [("Sky, open Gmail", "open Gmail"), ("Sky open Gmail.", "open Gmail."), ("Hey Sky scroll down", "scroll down"), ("Skybreak, what do you think?", "what do you think?"),
-                           ("Sky break dim it", "dim it"), ("Skybrake open Gmail", "open Gmail"), ("Sky.", ""), ("Hey, Skybreak!", ""), ("Okay, Sky. Go back.", "Go back."), ("Sky stop", "stop"), ("Skye, close this tab", "close this tab"),
+                           ("Sky break dim it", "dim it"), ("Skybrake open Gmail", "open Gmail"), ("Sky.", ""), ("Hey, Skybreak!", ""), ("Okay, Sky. Go back.", "Go back."), ("Sky stop", "stop"), ("Sky queue up a song", "queue up a song"), ("Skye, close this tab", "close this tab"),
                            ("Sky what's the capital of France", "what's the capital of France"), ("Did you see that? Sky, open my mail.", "open my mail."), ("SKY, YES", "YES")] {
         try expectEqual(rest(text), wanted, text)
     }
-    for text in ["Sky news at ten", "Sky is blue today", "The sky, look at it", "Skyline of New York", "Open Gmail", "Stop", "I told Sky, open it", "", "Skyscrapers are tall. The sky is the limit."] {
+    for text in ["Sky news at ten", "Sky sports all day", "Sky high the prices are", "Sky is blue today", "The sky, look at it", "Skyline of New York", "Open Gmail", "Stop", "I told Sky, open it", "", "Skyscrapers are tall. The sky is the limit."] {
         try expectEqual(rest(text), nil, text)
     }
     // Still talking: "Sky" may become "Sky news". Its own name can't.

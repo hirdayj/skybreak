@@ -43,8 +43,9 @@ extension CloudglideViewModel {
         heldJob = nil
         heldWords = TurnTaking.join(heldWords, text)
         // "Open my Google Docs and then ...": that much is certain, whatever comes next.
-        while pendingConfirmation == nil, let split = HeadStart.split(heldWords, exactOnly: true) {
+        while pendingConfirmation == nil, let split = HeadStart.split(heldWords, exactOnly: true, knows: knowsName) {
             start(split.first)
+            if HeadStart.isLeftOpen(heldWords) { hearing.leftOpen = MonotonicClock.nowMs() }
             var none: [String] = []
             heldWords = HeadStart.rest(of: split.rest, after: &none)
             if heldWords.isEmpty { return }
@@ -82,6 +83,7 @@ extension CloudglideViewModel {
         guard working else { return send(request, voiceMs: 0, fromVoice: true) }
         guard hasRoom(for: request) else { return }
         upNext.append(request)
+        heardBecame(.next, request)
     }
 
     /// Never dropped without a word.
@@ -108,16 +110,29 @@ extension CloudglideViewModel {
         guard known.isEmpty else { return }
         while !rest.isEmpty {
             let next: HeadStart.Split
-            if let split = HeadStart.split(rest) {
+            if let split = HeadStart.split(rest, paused: paused && patience != .patient, knows: knowsName) {
                 next = split
             } else if paused, patience == .quick && HeadStart.isExactAndWhole(rest)
-                        || patience != .patient && !working && (HeadStart.isSafeAndWhole(rest) || HeadStart.isKnownAndWhole(rest, knows: web.places.knowsWhole) || settled && HeadStart.isTabsAndWhole(rest)) {
+                        || patience != .patient && !working && (HeadStart.isSafeAndWhole(rest) || HeadStart.isKnownAndWhole(rest, knows: web.places.knowsWhole, apps: hearing.apps.knowsWhole) || settled && HeadStart.isTabsAndWhole(rest)) {
                 next = HeadStart.Split(first: TurnTaking.withoutLead(rest), rest: "")
             } else { return }
             rest = next.rest
             begun.append(next.first)
             start(next.first)
         }
+    }
+
+    /// An app on this Mac or a site that was opened before.
+    func knowsName(_ name: String) -> Bool { web.places.knowsWhole(name) || hearing.apps.knowsWhole(name) }
+
+    /// The words that are left after what was started early. Notes whether they are the next step of the same sentence, also when a pause was in
+    /// between: "open Slack and ...", "message Dana".
+    func goingOn(with text: String, of whole: String, early: Bool) -> String {
+        let afterPause = hearing.leftOpen.map { hearing.began - $0 < 4_000 } == true
+        hearing.leftOpen = early && text.isEmpty && HeadStart.isLeftOpen(whole) ? MonotonicClock.nowMs() : nil
+        let other = early || afterPause ? HeadStart.alsoOpens(text, knows: knowsName) : nil
+        isNextStep = other != nil || early && HeadStart.isNextStep(text) || afterPause && HeadStart.isNextStep("and " + text)
+        return other ?? text
     }
 
     /// For the tests: a made-up page and model, and words as if they were just heard.
@@ -152,9 +167,8 @@ extension CloudglideViewModel {
         if !hearingSpeech { beganTalking() }
         hearingSpeech = false
         let early = !begun.isEmpty
-        let rest = HeadStart.rest(of: text, after: &begun)
+        let rest = goingOn(with: HeadStart.rest(of: text, after: &begun), of: text, early: early)
         begun = []
-        isNextStep = early && HeadStart.isNextStep(rest)
         if !rest.isEmpty { hold(rest, end: MonotonicClock.nowMs()) }
     }
     /// The first sound of a sentence.
@@ -212,7 +226,7 @@ extension CloudglideViewModel {
         partialTranscript = ""
         guard !text.isEmpty else { return }
         // The second half of one sentence. The first half is being done, so this comes right after it.
-        if isNext, working { return startSoon(TurnTaking.withoutLead(text), said: text, end: end) }
+        if isNext, working { return startSoon(HeadStart.step(text), said: text, end: end) }
         if correctsOpening(text, end: end) { return }
         let goesOn = TurnTaking.goesOn(text)
         guard working else {
@@ -220,11 +234,11 @@ extension CloudglideViewModel {
             let rest = open?.request
             if let open { saidFor[open.request] = open.said }
             // "Open Amazon and look up headphones": the first part goes now, the second right after it.
-            if rest == nil, web.results(for: text) == nil, let parts = HeadStart.parts(text, knows: web.places.knowsWhole) {
+            if rest == nil, web.results(for: text) == nil, let parts = HeadStart.parts(text, knows: knowsName) {
                 for (index, part) in parts.enumerated() { index == 0 ? send(part, voiceMs: MonotonicClock.nowMs() - end, fromVoice: true) : start(part) }
                 return
             }
-            let request = rest ?? TurnTaking.withoutLead(text)
+            let request = rest ?? (isNext ? HeadStart.step(text) : TurnTaking.withoutLead(text))
             hearing.asked = (request, end)
             send(request, voiceMs: MonotonicClock.nowMs() - end, fromVoice: true)
             return
@@ -241,6 +255,8 @@ extension CloudglideViewModel {
         sortings += 1
         let number = sortings
         let box = inbox
+        // The words stay until the listener knows what they mean, and then it says so.
+        if !typed { stillSorting(text) }
         let ticket = box?.beginSorting()
         let talk = conversationID
         let timer = requestTimer
@@ -252,6 +268,7 @@ extension CloudglideViewModel {
             guard var context = self?.listenerContext(for: talk) else { return }
             if rightAfter, !Task.isCancelled, self?.joins(text, talk: talk, inbox: box, end: end) == true {
                 timer?.heard(.change, byModel: false, ms: MonotonicClock.nowMs() - end)
+                self?.heardBecame(.changed, text)
                 if let ticket { box?.endSorting(ticket) }
                 self?.sorting[number] = nil
                 return
@@ -295,13 +312,16 @@ extension CloudglideViewModel {
             hearing.asked = (whole, end)
             // On the card: the new words where the old ones were, or one more thing to do.
             if alone == whole { island.changed(to: whole) } else { island.added(alone) }
+            heardBecame(alone == whole ? .changed : .added, said)
             // The open question was about the task as it was. Closed, not answered: the changed step asks again.
             if let pending = pendingConfirmation { respondToConfirmation(approved: false, expectedID: pending.id, expectedGeneration: generation) }
         }
         let before = conversation.request(of: talk) ?? runningRequest
         switch heard {
-        case .nothing: break
-        case .stop: if working { stopTaskKeepListening() }
+        case .nothing: heardBecame(nil, said)
+        case .stop:
+            heardBecame(nil, said)
+            if working { stopTaskKeepListening() }
         case .wait:
             // Half a sentence. The rest joins it, or it is let go.
             heldWords = TurnTaking.join(said, heldWords)
@@ -324,15 +344,18 @@ extension CloudglideViewModel {
         case .later(let number, let whole):
             // By its words and not by its place, because the line may have moved on meanwhile.
             guard let old = waiting.dropFirst(number - 1).first, let place = upNext.firstIndex(of: old) else {
+                heardBecame(nil, said)
                 return showAmbientToast("That one is done already.")
             }
             saidFor[whole] = (saidFor[old] ?? old) + ". " + said
             upNext[place] = whole
             island.corrects(for: 2)
+            heardBecame(.changed, said)
         case .skip(let number):
             let gone = number == 0 ? waiting : Array(waiting.dropFirst(number - 1).prefix(1))
             upNext.removeAll { gone.contains($0) }
-        case .unclear: break
+            heardBecame(.changed, said)
+        case .unclear: heardBecame(.ignored, said)
         }
     }
 
@@ -347,14 +370,16 @@ extension CloudglideViewModel {
         hearing.asked = (request, end)
         guard working else {
             // More is being said. Starting now would throw those words away, so this starts as soon as they are heard.
+            heardBecame(nil, said)
             guard hearingSpeech || decodeTask != nil || heldJob != nil else { return send(request, voiceMs: MonotonicClock.nowMs() - end, fromVoice: true) }
             line(up: request)
             lastTurnWasVoice = true
             goOnWithQueue(after: generation)
             return
         }
-        guard hasRoom(for: request) else { return }
+        guard hasRoom(for: request) else { return heardBecame(nil, said) }
         line(up: request)
+        heardBecame(.next, said)
     }
 
     /// At the end of the line. After a question it may be the answer, so then it goes first.

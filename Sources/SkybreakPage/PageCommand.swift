@@ -45,6 +45,7 @@ public enum PageCommand: Sendable, Equatable {
             guard !said.isEmpty, !["next", "previous", "other", "last", "first", "new", "that", "this"].contains(said) else { return nil }
             return .tab(name: said)
         }
+        if let name = shownTab(words) { return .tab(name: name) }
         if case .scrollPages(let way, let count)? = HandCommand.parse(request) {
             let far = Double(count * HandCommand.pageHeight)
             switch way {
@@ -184,13 +185,39 @@ public enum PageCommand: Sendable, Equatable {
             let wanted = PageRisk.words(name)
             let hits = tabs.filter { tab in
                 let title = PageRisk.words(tab.title)
-                let site = PageRisk.site(URL(string: tab.url)?.host?.lowercased() ?? "").name
-                return wanted == [site] || (!wanted.isEmpty && wanted.allSatisfy(title.contains))
+                let site = PageRisk.site(URL(string: tab.url)?.host?.lowercased() ?? "").name.replacingOccurrences(of: "-", with: "")
+                return wanted.joined() == site || (!wanted.isEmpty && wanted.allSatisfy(title.contains))
             }
-            guard hits.count == 1 else { return nil }
-            return [.switchTab(hits[0].id)]
+            // Three of one site: the one they used last. It only gets shown, so a wrong one costs nothing. On different sites two could be meant.
+            guard Set(hits.map { URL(string: $0.url)?.host ?? "" }).count == 1,
+                  let hit = hits.first(where: \.active) ?? hits.min(by: { ($0.idleMs ?? .infinity) < ($1.idleMs ?? .infinity) }) else { return nil }
+            return [.switchTab(hit.id)]
         }
     }
+
+    /// "Show me the invoices tab", "bring up my GitHub tab", "show me the tab with the recipe": its name.
+    private static func shownTab(_ words: [String]) -> String? {
+        var rest = words[...]
+        while let first = rest.first, ["please", "can", "could", "you", "just", "hey", "ok", "okay", "and", "now"].contains(first) { rest = rest.dropFirst() }
+        guard let lead = [["show", "me"], ["show"], ["bring", "me", "to"], ["bring", "up"], ["pull", "up"], ["take", "me", "to"], ["jump", "to"], ["switch", "to"], ["go", "to"], ["go", "back", "to"]]
+            .first(where: { rest.starts(with: $0) }) else { return nil }
+        rest = rest.dropFirst(lead.count)
+        while let last = rest.last, ["please", "again", "now"].contains(last) { rest = rest.dropLast() }
+        let small: Set<String> = ["the", "my", "that", "a", "of", "with", "for", "where", "has", "open"]
+        if let first = rest.first, ["the", "my", "that"].contains(first), rest.dropFirst().first == "tab", rest.count > 3 { rest = rest.dropFirst(2) } else {
+            guard rest.last == "tab" else { return nil }
+            rest = rest.dropLast()
+        }
+        let name = rest.drop(while: small.contains)
+        guard (1...4).contains(name.count), name.allSatisfy({ !notTabNames.contains($0) && Int($0) == nil }) else { return nil }
+        return name.joined(separator: " ")
+    }
+    private static let notTabNames: Set<String> = [
+        "next", "previous", "other", "last", "first", "second", "third", "new", "this", "that", "it", "them", "active", "current", "all", "every", "each", "my", "and", "then", "how", "which", "is", "was", "i", "right", "left",
+        "open", "old", "oldest", "tab", "tabs", "playing", "to", "in", "on"
+    ]
+
+    public var isTab: Bool { if case .tab = self { return true } else { return false } }
 
     /// "Click Next". It works in every app that says what its buttons are called.
     public var isClick: Bool { if case .click = self { return true } else { return false } }

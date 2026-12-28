@@ -157,6 +157,9 @@ public final class BrowserConnection: @unchecked Sendable {
         (browserPID > 0 ? NSRunningApplication(processIdentifier: browserPID)?.localizedName : nil) ?? lock.withLock { hello?.browser.name } ?? "Browser"
     }
 
+    /// In front of the other apps.
+    func comesForward() { if browserPID > 0 { NSRunningApplication(processIdentifier: browserPID)?.activate() } }
+
     func start(_ onChange: @escaping @Sendable (BrowserConnection) -> Void) {
         lock.withLock { changed = onChange }
         let reader = Thread { [self] in readLoop() }

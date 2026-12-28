@@ -770,13 +770,16 @@ public actor TurnEngine {
             }
 
             // "I'll have to find it again", and no step for it. That isn't the end, and not worth showing either.
-            if decision.unread == nil, decision.annotations.isEmpty, decision.actions.allSatisfy({ $0.kind == .finish }), EndOfJob.isPromise(decision.spokenReply), inbox?.hasNews != true,
+            // Nor is "I can't reach the weather from here", when nothing was tried yet. That is only said once it was.
+            let gaveUp = allOutcomes.isEmpty && !sentBack && !TurnTaking.isQuestion(decision.spokenReply) && EndOfJob.givesUp(decision.spokenReply)
+            if decision.unread == nil, decision.annotations.isEmpty, decision.actions.allSatisfy({ $0.kind == .finish }), gaveUp || EndOfJob.isPromise(decision.spokenReply), inbox?.hasNews != true,
                !decision.needsVerification, !decision.done || !sentBack || !allOutcomes.contains(where: \.succeeded) {
                 guard !sentBack else { return await unfinished(Self.stuckReply) }
                 sentBack = true
                 allOutcomes.append(ActionOutcome(
                     actionID: UUID().uuidString, kind: .finish, succeeded: false,
-                    detail: "You said what you are going to do, and no step does it. Do it now. If it is done already, set done to true with an empty spokenReply. If it can't be done, say what is in the way.", durationMs: 0))
+                    detail: gaveUp ? "You gave up before you tried anything. If it can be looked up or done in an app on this Mac, do that now. Only if it can't be done or must not be done, say what is in the way."
+                        : "You said what you are going to do, and no step does it. Do it now. If it is done already, set done to true with an empty spokenReply. If it can't be done, say what is in the way.", durationMs: 0))
                 continue
             }
 

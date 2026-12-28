@@ -40,7 +40,7 @@ public final class EarlyAnswer: @unchecked Sendable {
             number += 1
             return asked
         }
-        guard let had, had.prompt.user == prompt.user, had.prompt.system == prompt.system, !prompt.continues, now - had.at < Self.lastsMs else { return nil }
+        guard let had, DayTime.without(had.prompt.user) == DayTime.without(prompt.user), had.prompt.system == prompt.system, !prompt.continues, now - had.at < Self.lastsMs else { return nil }
         return had.stream
     }
 

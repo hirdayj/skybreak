@@ -75,6 +75,20 @@ extension CloudglideViewModel {
         func stopped() -> Bool { token != generation || Task.isCancelled }
         localExecutionActive = true
         defer { if token == generation { localExecutionActive = false } }
+        if let answer = DayTime.answer(to: text) {
+            await worked(text, steps: [], answer: answer, token: token, timer: timer)
+            return true
+        }
+        // The volume, the battery, the lock. Only in the owner's own words.
+        if let command = MacCommand.parse(text), MacCommand.parse(ownWords) == command {
+            timer.mark(.actionSent)
+            guard let (done, answer) = await MacSettings.perform(command, input: inputController) else { return stopped() }
+            if stopped() { return true }
+            timer.step()
+            timer.mark(.changeSeen)
+            await worked(text, steps: [done], answer: answer, token: token, timer: timer)
+            return true
+        }
         let open = OpenRequest.parse(text)
         if let open, open.place != nil, let over = await runOpen(open, look, text, token: token, timer: timer) { return over }
         // "Look up mugs on eBay", after a search there was seen once. Only with the owner's own words.
@@ -97,7 +111,7 @@ extension CloudglideViewModel {
         // An address the owner didn't say themselves goes through the page lane's rules, which ask.
         if let address, ownWords != text, PageCommand.target(in: ownWords) != address { return false }
         // "This tab" is the one the owner sees, so only with that browser in front.
-        let tabs = TabCommand.parse(text).map { $0 != .closeThis || look.page != nil } ?? false
+        let tabs = TabCommand.parse(text).map { $0 != .closeThis || look.page != nil } ?? (PageCommand.parse(text)?.isTab == true)
         // "Click this": by its name when the browser knows what the pointer was on, or else with the pointer. Only in the owner's own words.
         var hand = HandCommand.parse(text)
         if hand != HandCommand.parse(ownWords) { hand = nil }
@@ -217,9 +231,18 @@ extension CloudglideViewModel {
         }
     }
 
-    /// A site by what the owner calls it: the tab that is already open, then what was learned before, then the quick model.
+    /// A site by what the owner calls it: the tab that is already open, then where they usually go, then what was learned before, then the quick model.
     private func openByName(_ open: OpenRequest, in named: String?, asking: Bool, _ text: String, token: Int, timer: RequestTimer) async -> Bool? {
-        if !open.newTab, let (page, pid) = await web.connectedBrowser(named: named), let list = try? await page.tabList(), let tab = open.openTab(in: list.open) {
+        let known = web.places.address(of: open.name), browser = await web.connectedBrowser(named: named)
+        // Asked together with the list of tabs, so nothing waits for it. The browser answers in a few milliseconds. Without an address the wait
+        // can be a little longer, because the model would take seconds. Not for something that may be on the page in front.
+        async let looked = known != nil || asking ? browser?.page.usualPlace(of: open.name, atMost: known == nil ? 0.4 : 0.15) : nil
+        let list = open.newTab ? nil : try? await browser?.page.tabList()
+        let there = list.flatMap { open.openTab(in: $0.open) }
+        // An open tab that is more than a front page is the right one, whatever the history says.
+        var usual: String?
+        if there.map(OpenRequest.isFront) != false { usual = await looked }
+        if let (page, pid) = browser, let tab = there, OpenRequest.isRight(tab, usual: usual) {
             guard token == generation, !Task.isCancelled else { return true }
             let label = "Showing \(URL(string: tab.url)?.host ?? open.name)"
             state = .acting(label: label)
@@ -237,7 +260,7 @@ extension CloudglideViewModel {
             }
         }
         guard token == generation, !Task.isCancelled else { return true }
-        var address = web.places.address(of: open.name)
+        var address = usual ?? known
         if address == nil, asking {
             state = .thinking(label: "Finding \(open.name)")
             address = await web.places.find(open.name, with: web.quickModel())

@@ -141,7 +141,7 @@ public struct ActionParser: Sendable {
     }
 
     private static let verbs: Set<String> = [
-        "click", "hover", "type", "select", "scroll", "press", "open", "back", "forward", "tab", "close", "say", "done", "too_hard", "not_for_me", "run",
+        "click", "hover", "type", "select", "scroll", "press", "open", "search", "back", "forward", "tab", "close", "say", "done", "too_hard", "not_for_me", "run",
         "double_click", "right_click", "drag", "upload", "show", "reload", "zoom", "move_tab", "play", "pause", "skip", "save_pdf", "menu", "app"
     ]
 
@@ -206,6 +206,9 @@ public struct ActionParser: Sendable {
             return keys[key].map { .press(key: $0) }
         case "open":
             return webAddress(quoted(rest) ?? rest).map { .open(url: $0) }
+        case "search":
+            guard let text = quoted(rest)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text.count <= 200 else { return nil }
+            return .search(text)
         case "back": return rest.isEmpty ? .back : nil
         case "forward": return rest.isEmpty ? .forward : nil
         case "tab": return tabNumber(rest).map { .switchTab($0) }

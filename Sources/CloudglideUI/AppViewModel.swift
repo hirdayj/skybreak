@@ -103,6 +103,9 @@ public final class CloudglideViewModel: ObservableObject {
     @Published public internal(set) var asleep = false
     @Published public var audioLevel: Float = 0
     @Published public var partialTranscript: String = ""
+    /// What was just said, while it isn't clear yet what comes of it. See HeardWordsInApp.swift.
+    @Published var heardLine: HeardLine?
+    var forgetsHeard: Task<Void, Never>?
     @Published public var composerText: String = ""
     @Published public var hovered = false
     @Published public var islandPosition: IslandPositionPreset = {
@@ -787,7 +790,7 @@ public final class CloudglideViewModel: ObservableObject {
     public var onClearDrawing: (() -> Void)?
     public var onClickCompleted: (() -> Void)?
     var turn: Task<Void, Never>? { didSet { staysAwake.set(turn != nil) } }
-    var decodeTask: Task<Void, Never>?
+    @Published var decodeTask: Task<Void, Never>?
     private var micStart: Task<Void, Never>?
     private var micToken = 0
     private var consentDismissTask: Task<Void, Never>?
@@ -960,7 +963,7 @@ public final class CloudglideViewModel: ObservableObject {
     var hitch: ModelTrouble?
     var hitches = 0
     /// True from the first sound until the end of that piece of speech.
-    var hearingSpeech = false
+    @Published var hearingSpeech = false
     /// The task that waits while the owner talks.
     weak var held: TaskInbox?
     /// Words that may not be the whole request yet.
@@ -1067,6 +1070,8 @@ public final class CloudglideViewModel: ObservableObject {
             guard let text = await job.value?.text, !text.isEmpty,
                   let self, self.endpointCandidate?.token == token else { return }
             if self.stopsEarly(text, paused: true) || self.hearing.writing != nil { return }
+            // A short sentence is over before it was read in the middle, so these are the first words of it there are.
+            if self.unreadClips.isEmpty { self.partialTranscript = TurnTaking.join(self.heldWords, text) }
             self.observeSpeculative(text)
             guard self.mayStartEarly(text) else { return }
             self.headStart(text, paused: true)
@@ -1347,6 +1352,7 @@ public final class CloudglideViewModel: ObservableObject {
         speechID &+= 1
         discardEndpointCandidate()
         if asleep { return heardWhileResting() }
+        wordsGoOn()
         holdActivityLabel(nil)
         beginSpeculation()
         partialJob?.cancel()
@@ -1519,6 +1525,7 @@ public final class CloudglideViewModel: ObservableObject {
                 // It wasn't called, so nothing was said.
                 if self.asleep, self.hearing.lastAwake != currentSpeechID {
                     self.begun = []
+                    self.saysThatItRests(after: samples.count)
                     return
                 }
                 self.hearing.times = HearingTimes(lastSound: end, endNoticed: endNoticed, wordsReady: MonotonicClock.nowMs())
@@ -1532,10 +1539,10 @@ public final class CloudglideViewModel: ObservableObject {
                 self.finalizeSpeculation(whole)
                 // What was started while they were still talking is not a request any more.
                 let early = !self.begun.isEmpty
-                let text = HeadStart.rest(of: whole, after: &self.begun)
+                let text = self.goingOn(with: HeadStart.rest(of: whole, after: &self.begun), of: whole, early: early)
                 self.begun = []
-                self.isNextStep = early && HeadStart.isNextStep(text)
                 self.partialTranscript = ""
+                self.forgetHeard()
                 guard text.contains(where: { $0.isLetter || $0.isNumber }) else {
                     // Something was said, but not understood. Ask again instead of staying silent.
                     if self.pendingConfirmation != nil, !early { self.confirmationNeedsClarification = true }
@@ -2002,7 +2009,7 @@ public final class CloudglideViewModel: ObservableObject {
             if !afterUnfinished, web.results(for: command) != nil { route = Route(.instant, .exactCommand) }
             timer.route(route)
             // Costs no time. On a page the quick model gets it as always, and may say that it wasn't meant.
-            let unclear = mayNotBeForMe && MeantForMe.judge(text, exact: route.lane == .instant, answering: answering, inCall: hearing.inCall) == .unclear
+            let unclear = mayNotBeForMe && MeantForMe.judge(text, exact: route.lane == .instant, answering: answering, inCall: hearing.inCall) == .unclear && !saysAgain(text)
             if route.lane == .instant {
                 if await runInstant(command, look, token: token, timer: timer) { return }
                 guard token == generation, !Task.isCancelled else { return }

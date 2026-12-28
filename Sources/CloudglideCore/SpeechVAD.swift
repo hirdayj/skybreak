@@ -58,7 +58,10 @@ public struct SpeechVADEngine: Sendable {
     public static let endpointCandidateSilenceFrames: Int = maxTrailingSilenceSamples / frameSamples
 
     private static let previewIntervalFrames: Int = 35     // 350 ms between partial previews, so a head start comes in time
+    /// The first one comes sooner: until then nobody can see that they are heard. Only one more for each sentence, so the last words don't wait for it.
+    private static let firstPreviewFrames: Int = 15
     private static let maxPreviewTrailingSilenceFrames: Int = 2
+    private static let maxFirstPreviewTrailingSilenceFrames: Int = 8
     private static let noiseWindowFrames: Int = 30         // 300 ms rolling minimum window during speech
 
     // A lone "yes" is short, so less of it is enough while a question is open
@@ -95,6 +98,8 @@ public struct SpeechVADEngine: Sendable {
     private var framesSinceStrongSpeech: Int = 0
     private var speakerVoiceEnergy: Float = 0
     private var lastPreviewAudioFrames: Int = 0
+    private var hadPreview = false
+    private var triggeredAt: Int = 0
     private var lastVoiceSampleCount: Int = 0
     private var lastStrongVoiceSampleCount: Int = 0
     private var lastVoiceAtMs: Double = 0
@@ -295,6 +300,8 @@ public struct SpeechVADEngine: Sendable {
                pitchedFrames >= reqPitched {
                 triggered = true
                 lastPreviewAudioFrames = 0
+                hadPreview = false
+                triggeredAt = activeSpeechFrames
                 events.append(.speechStarted)
             } else if trailingSilenceFrames >= Self.preTriggerAbortSilenceFrames ||
                       activeSpeechFrames >= Self.preTriggerMaxFrames ||
@@ -305,9 +312,9 @@ public struct SpeechVADEngine: Sendable {
         }
 
         if triggered,
-           activeSpeechFrames - lastPreviewAudioFrames >= Self.previewIntervalFrames,
-           trailingSilenceFrames < Self.maxPreviewTrailingSilenceFrames,
-           framesSinceStrongSpeech < 25 {
+           hadPreview ? activeSpeechFrames - lastPreviewAudioFrames >= Self.previewIntervalFrames && trailingSilenceFrames < Self.maxPreviewTrailingSilenceFrames && framesSinceStrongSpeech < 25
+               : activeSpeechFrames - triggeredAt >= Self.firstPreviewFrames && trailingSilenceFrames < Self.maxFirstPreviewTrailingSilenceFrames {
+            hadPreview = true
             lastPreviewAudioFrames = activeSpeechFrames
             events.append(.previewReady(speechSamples))
         }

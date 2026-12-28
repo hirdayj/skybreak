@@ -25,16 +25,59 @@ public enum HeadStart {
     /// After "open Amazon and", any of these begins a new request. After "search for", some could belong to the search.
     static let afterOpening: Set<String> = verbs.union([
         "look", "play", "watch", "add", "buy", "order", "get", "put", "fill", "log", "sign", "book", "compare", "remove", "delete", "turn", "set", "start", "launch",
-        "visit", "take", "give", "save", "copy", "paste", "pick", "choose", "sort", "filter", "use", "ask", "see", "browse", "navigate", "tell", "message", "email", "pon", "mira"
+        "visit", "take", "give", "draft", "schedule", "text", "call", "join", "rename", "track", "cancel", "reorder", "return", "pull", "bring", "jot", "connect", "export", "import", "shuffle", "need",
+        "help", "hit", "tap", "update", "change", "edit", "post", "share", "submit", "print", "upload", "invite", "respond", "archive", "move", "mark", "pause", "resume", "stop", "skip", "record",
+        "translate", "calculate", "figure", "grab", "continue", "leave", "star", "follow", "subscribe", "like", "comment", "enter", "run", "count", "list", "view", "watch", "remind", "note", "finish", "save", "copy", "paste", "pick", "choose", "sort", "filter", "use", "ask", "see", "browse", "navigate", "tell", "message", "email", "pon", "mira"
     ])
+    /// "And track my package": whatever the first word is, with one of these after it something is to be done. "And Beyond" and "and Schuster" have none.
+    private static let things: Set<String> = ["my", "the", "a", "an", "me", "it", "this", "these", "those", "all", "some", "his", "her", "our", "your", "their", "every", "everything", "any"]
+    /// After "open Amazon and", these begin a new part of the sentence and no name.
+    private static let clause: Set<String> = ["i", "i'm", "i'd", "i'll", "i've", "let", "let's", "can", "could", "would", "please", "maybe", "just", "then", "also", "we"]
+    /// Said before what is wanted, and not needed to do it: "and I want to", "and let me", "so that I can".
+    private static let soft: Set<String> = between.union(["maybe", "let", "let's", "me", "we", "i'd", "i'll", "i'm", "like", "love", "need", "gonna", "going", "wanna", "would", "will", "should", "quickly", "go"])
+    /// "How to use the app" is a name.
+    private static let beforeTo: Set<String> = ["how", "guide", "what", "where", "when", "intro", "introduction", "way", "ways", "steps", "instructions", "tips", "time", "things", "ticket", "road", "back", "go", "next", "access"]
     /// Whatever comes after these can be somebody's own words, or is not harmless.
     private static let never: Set<String> = [
         "saying", "says", "say", "write", "type", "tell", "reply", "message", "send", "email", "delete", "remove", "buy", "order", "pay", "post", "publish",
         "submit", "share", "if", "when", "unless", "don't", "dont", "not", "without"
     ]
 
+    /// Whether this opens an app or a site and nothing else. "Open the settings" is about the page. "Go to Amazon" can be too, so only for a name that is known.
+    private static func opens(_ first: String, knows: (String) -> Bool) -> Bool {
+        let said = first.split(whereSeparator: \.isWhitespace).map(plain)
+        // "I need to open Slack", "let me open Slack": that is told to somebody.
+        if said.prefix(4).contains(where: ["i", "let", "let's", "we", "i'll", "i'm"].contains) { return false }
+        if let open = OpenRequest.parse(first) { return open.place == .app || open.place == .webApp || !said.prefix(4).contains("the") }
+        return OpenRequest.visit(first).map { knows($0.name) } == true
+    }
+
+    /// Whether something else to do begins with these words. The first one is an "and" or a "then".
+    private static func isClause(_ words: ArraySlice<String>) -> Bool {
+        let after = words.drop(while: links.contains)
+        if let first = after.first, clause.contains(first) { return true }
+        return words.prefix(2).contains("then") || isDoing(words)
+    }
+    private static func isDoing(_ words: ArraySlice<String>) -> Bool {
+        let rest = words.drop { between.contains($0) }
+        guard let verb = rest.first else { return false }
+        if afterOpening.contains(verb) { return true }
+        let deeper = words.drop { soft.contains($0) && !afterOpening.contains($0) }
+        if let verb = deeper.first, afterOpening.contains(verb) { return true }
+        return verb.count > 2 && !things.contains(verb) && rest.dropFirst().first.map(things.contains) == true
+    }
+    /// "Open Amazon, search for ...", "open Amazon search for ..." and "open Amazon to buy ...": a new part without an "and".
+    private static func beginsWithoutAnd(_ words: [String], at index: Int, comma: Bool) -> Bool {
+        let word = words[index], next = index + 1 < words.count ? words[index + 1] : nil
+        if word == "to" { return next.map(afterOpening.contains) == true && index + 2 < words.count && !beforeTo.contains(words[index - 1]) }
+        if word == "so" { return next.map { ["i", "we", "that"].contains($0) } == true }
+        guard afterOpening.contains(word) else { return false }
+        return comma || next.map { things.contains($0) || word == "search" && $0 == "for" || word == "look" && ["for", "up"].contains($0) } == true
+    }
+
     /// The first request, once it is certain that it is a whole one. `exactOnly`: only what needs no model to understand.
-    public static func split(_ text: String, exactOnly: Bool = false) -> Split? {
+    /// `knows`: whether an app or a site has that name. `paused`: a short silence, so "open Amazon and" is certain too when the name is known.
+    public static func split(_ text: String, exactOnly: Bool = false, paused: Bool = false, knows: (String) -> Bool = { _ in false }) -> Split? {
         let tokens = text.split(whereSeparator: \.isWhitespace)
         let words = tokens.map(plain)
         guard tokens.count > 1 else { return nil }
@@ -43,23 +86,31 @@ public enum HeadStart {
             // "Mr. Beast" is not the end of a sentence, and "the next result" is not the next request.
             let sentenceEnded = !["mr", "mrs", "ms", "dr", "st", "jr", "sr", "vs", "prof"].contains(before) && tokens[index - 1].last.map { ".!?;".contains($0) } ?? false
             if !sentenceEnded, ["the", "a", "an", "my", "your", "this", "that", "to", "for", "of", "in", "on"].contains(before), words[index] != "and" { continue }
-            guard sentenceEnded || links.contains(words[index]) else { continue }
+            let joined = !sentenceEnded && !links.contains(words[index])
+            if joined, exactOnly || !beginsWithoutAnd(words, at: index, comma: tokens[index - 1].last == ",") { continue }
             let first = whole(String(text[..<tokens[index].startIndex]))
             if first.isEmpty { continue }
             let said = first.split(whereSeparator: \.isWhitespace).map(plain)
-            guard !said.contains(where: never.contains) else { return nil }
+            // "Open my email" is a name.
+            let isOpening = opens(first, knows: knows)
+            guard isOpening || !said.contains(where: never.contains) else { return nil }
             let split = Split(first: first, rest: String(text[tokens[index].startIndex...]))
             // "Open my documents. And then": the sentence ended, so the name is whole.
             if isExact(first) || (sentenceEnded && OpenRequest.parse(first) != nil) { return split }
+            if joined {
+                if isOpening { return split }
+                continue
+            }
+            if isOpening {
+                if exactOnly || paused, index == tokens.count - 1, let name = (OpenRequest.parse(first) ?? OpenRequest.visit(first))?.name, knows(name) { return split }
+                if !exactOnly, isClause(words[index...]) { return split }
+                continue
+            }
             if exactOnly { continue }
             guard let verb = said.first, starts.contains(verb), said.count > 1 else { continue }
             // "Salt and pepper" is one thing. "And open ..." is a new request.
             let next = words[index...].first { !between.contains($0) }
-            // "Open the settings and ..." is about the page. "Open Amazon and ..." is not.
-            let opens = OpenRequest.parse(first) != nil && !said.prefix(4).contains("the")
-            if let next, (opens ? afterOpening : verbs).contains(next) { return split }
-            // "Open Amazon and then": something else follows, whatever it is.
-            if opens, words[index...].prefix(2).contains("then") { return split }
+            if let next, verbs.contains(next) { return split }
         }
         return nil
     }
@@ -71,15 +122,21 @@ public enum HeadStart {
     public static func isExactAndWhole(_ request: String) -> Bool { PageCommand.address(in: whole(request)) != nil }
 
     /// "Open Amazon", when that name was opened before and no longer one begins with it. `knows` says so.
-    public static func isKnownAndWhole(_ request: String, knows: (String) -> Bool) -> Bool {
+    /// `apps`: the same for the apps on this Mac. Only after "open", because "go to messages" can be about the page.
+    public static func isKnownAndWhole(_ request: String, knows: (String) -> Bool, apps: (String) -> Bool = { _ in false }) -> Bool {
+        if let open = OpenRequest.parse(whole(request)), open.place == nil || open.place == .app, !OpenRequest.isHalfSaid(whole(request)), apps(open.name) { return true }
         guard let open = OpenRequest.parse(whole(request)) ?? OpenRequest.visit(whole(request)), open.place == nil || open.place == .browser(nil), !OpenRequest.isHalfSaid(whole(request)) else { return false }
         return knows(open.name)
     }
 
     /// "Open Amazon and look up headphones", said in one go: two requests, and neither needs a model to be understood.
     public static func parts(_ request: String, knows: (String) -> Bool) -> [String]? {
-        if let split = split(request), OpenRequest.parse(split.first) != nil, !split.first.lowercased().contains(" the "), isNextStep(split.rest) {
-            return [TurnTaking.withoutLead(split.first), TurnTaking.withoutLead(split.rest)]
+        if let split = split(request, knows: knows), opens(split.first, knows: knows), isNextStep(split.rest) { return [TurnTaking.withoutLead(split.first), step(split.rest)] }
+        // "Open Slack and Outlook".
+        let tokens = whole(request).split(whereSeparator: \.isWhitespace)
+        if let and = tokens.firstIndex(where: { links.contains(plain($0)) }), and > 1, and + 1 < tokens.count {
+            let first = tokens[..<and].joined(separator: " ")
+            if opens(first, knows: knows), let name = OpenRequest.parse(first)?.name, knows(name), let other = alsoOpens(tokens[and...].joined(separator: " "), knows: knows) { return [first, other] }
         }
         return PageCommand.parts(whole(request), knows: knows)
     }
@@ -96,9 +153,25 @@ public enum HeadStart {
     /// It comes after that, and nobody has to think about it.
     public static func isNextStep(_ rest: String) -> Bool {
         let words = rest.split(whereSeparator: \.isWhitespace).map(plain).filter { !$0.isEmpty }
-        guard let first = words.first, links.contains(first), let verb = words.first(where: { !between.contains($0) }) else { return false }
-        return afterOpening.contains(verb) && !words.contains("instead") && !words.contains("actually")
+        guard let first = words.first, links.contains(first) || beginsWithoutAnd(["", first] + words.dropFirst(), at: 1, comma: true) else { return false }
+        return isDoing(words[...]) && !words.contains("instead") && !words.contains("actually")
     }
+
+    /// "And I want to buy a lamp" as a request of its own: "buy a lamp". "I need a charger" stays as it is.
+    public static func step(_ rest: String) -> String {
+        let plainly = TurnTaking.withoutLead(rest), tokens = plainly.split(whereSeparator: \.isWhitespace), words = tokens.map(plain)
+        guard let at = words.firstIndex(where: { !soft.contains($0) || afterOpening.contains($0) && $0 != "need" && $0 != "like" }), at > 0, afterOpening.contains(words[at]) else { return plainly }
+        return String(plainly[tokens[at].startIndex...])
+    }
+
+    /// "Open Slack", "and Outlook": that one is to be opened too.
+    public static func alsoOpens(_ rest: String, knows: (String) -> Bool) -> String? {
+        guard let open = OpenRequest.parse("Open " + TurnTaking.withoutLead(rest)), open.place == nil, knows(open.name) else { return nil }
+        return open.line
+    }
+
+    /// "Open Amazon and ..." ended there. What they say next belongs to it.
+    public static func isLeftOpen(_ text: String) -> Bool { text.split(whereSeparator: \.isWhitespace).last.map(plain).map(links.contains) == true }
 
     /// Done at the first short pause: scrolling, showing another tab, and closing the one in front, which can be brought back. If more of the sentence follows, doing it early did no harm.
     public static func isSafeAndWhole(_ request: String) -> Bool {

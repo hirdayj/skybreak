@@ -47,8 +47,9 @@ public struct PageRisk: Sendable {
         case .open(let url):
             return opening(url, from: page, request: request)
         case .search(let text):
-            // Every word searched for must be one the owner said.
-            return Self.allSaid(text, in: request) ? SafetyAssessment(tier: .reversible, reason: "Searches the web.")
+            // A page can try to get something searched for. So: words the owner said, and a few plain ones that aren't from the page.
+            return Self.allSaid(text, in: request) || LookUp.isPlain(text, request: request, page: page, stem: Self.stem)
+                ? SafetyAssessment(tier: .reversible, reason: "Searches the web.")
                 : SafetyAssessment(tier: .consequential, reason: "This would search for words you didn't say.")
         case .type(let id, _) where page.element(id)?.isTextField == false:
             // "Typing" on a checkbox or a button is a click.

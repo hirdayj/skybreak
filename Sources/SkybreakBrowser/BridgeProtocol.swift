@@ -18,7 +18,7 @@ public enum BrowserBridgeProtocol {
 
 public enum BridgeMethod: String, Sendable {
     case hello, state, snapshot, click, type, select, scroll, hover, press
-    case tabs, switchTab, closeTab, back, forward, reload, waitSettled, openTab, search
+    case tabs, switchTab, closeTab, back, forward, reload, waitSettled, openTab, search, visited
     case readText, focus, navigate, inspect
     // Many tabs in one call.
     case closeTabs, openTabs, setTabs, readTabs, unsavedTabs
@@ -247,6 +247,7 @@ struct WireTabIDs: Decodable, Sendable {
     let unchecked: [Int]?
 }
 struct WireTabTexts: Decodable, Sendable { let pages: [TabText] }
+struct WireVisited: Decodable, Sendable { let url: String? }
 struct WireOutline: Decodable, Sendable { let text: String }
 /// Nothing in it matters.
 struct WireNothing: Decodable, Sendable {}
@@ -286,6 +287,8 @@ struct WirePage: Decodable, Sendable {
     let zoom: Double?
     /// What the site says it offers to agents. Its own words.
     let webmcpTools: [WireOffer]?
+    /// Who is signed in there, when the page says it.
+    let account: String?
 
     /// Where the page is on the screen, with the zoom that comes beside it.
     var place: PageViewport? {
