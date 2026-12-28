@@ -77,4 +77,6 @@ No download yet. The first version will be here, under Releases. It needs a Mac 
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>J</kbd> | Type |
 | <kbd>esc</kbd> | Stop |
 
-[Licenses](THIRD_PARTY.md)
+## License
+
+Copyright (c) 2026 Hirday Josan. Skybreak is under the [GNU AGPL, version 3](LICENSE): you may use, change and share it, and if you give out or run your own version for others, you publish its code under the same license. The code comes here with the first version. Parts by others have [licenses of their own](THIRD_PARTY.md). To suggest a change, see [CONTRIBUTING.md](CONTRIBUTING.md).
