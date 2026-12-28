@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Seed list</title>
+<style>body{font:15px/1.4 "Segoe UI",sans-serif;margin:0;color:#223}header{background:#355e3b;color:#fff;padding:12px 24px}main{display:flex;gap:30px;padding:20px 24px}
+table{border-collapse:collapse}td,th{padding:5px 14px;border-bottom:1px solid #dde;text-align:left}.pg a{display:inline-block;padding:4px 9px;margin:2px;border:1px solid #ccd;color:#355e3b;text-decoration:none}.pg a[aria-current]{background:#355e3b;color:#fff}.pg a.off{opacity:.4;pointer-events:none}aside{font-size:13px}</style>
+<header><h1>Community garden seed list</h1></header><main><div><table id="list"><thead><tr><th>Code<th>Variety<th>Sow in<th>Packets<th>Price</thead><tbody></tbody></table><p id="info"></p><nav class="pg" aria-label="Pages"></nav></div>
+<aside><h3>Going fast</h3><table><tr><td>Butter pea<td>3 left<tr><td>Night radish<td>5 left<tr><td>Dwarf kale<td>1 left</table></aside></main>
+<script>(()=>{const mk=()=>{const R=(s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296})(4101);const p=a=>a[Math.floor(R()*a.length)];
+const A=['Amber','Dwarf','Early','Frost','Giant','Ivory','Night','Ribbon','Speckled','Velvet'],B=['bean','beet','carrot','chard','kale','leek','pea','pumpkin','radish','squash'],M=['February','March','April','May','June','August','September'];
+return Array.from({length:233},(_,i)=>['S'+(1000+i*7),p(A)+' '+p(B),p(M),String(Math.floor(R()*90)),(1+R()*5).toFixed(2)])};
+const D=mk(),N=20,P=Math.ceil(D.length/N);let cur=0,tok=0;const tb=document.querySelector('#list tbody'),nav=document.querySelector('.pg'),info=document.getElementById('info');window.__state={visits:[]};
+function pager(){const w=new Set([1,P,cur,cur-1,cur+1].filter(x=>x>=1&&x<=P));let h=`<a href="#" data-p="${cur-1}" class="${cur===1?'off':''}">Previous</a>`,l=0;[...w].sort((a,b)=>a-b).forEach(x=>{if(x-l>1)h+=' … ';h+=`<a href="#" data-p="${x}" ${x===cur?'aria-current="page"':''}>${x}</a>`;l=x});nav.innerHTML=h+`<a href="#" data-p="${cur+1}" class="${cur===P?'off':''}">Next</a>`}
+function go(p){if(p<1||p>P)return;cur=p;window.__state.visits.push(p);const t=++tok;pager();tb.innerHTML='<tr><td colspan="5">Loading…</td></tr>';info.textContent='';
+ setTimeout(()=>{if(t!==tok)return;tb.innerHTML=D.slice((p-1)*N,p*N).map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');info.textContent=`Showing ${(p-1)*N+1} to ${Math.min(p*N,D.length)} of ${D.length}`},120+(p*97)%330)}
+nav.onclick=e=>{const a=e.target.closest('a');if(a){e.preventDefault();if(!a.classList.contains('off'))go(+a.dataset.p)}};go(1)})()</script></html>

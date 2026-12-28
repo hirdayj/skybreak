@@ -1,0 +1,8 @@
+<!doctype html><title>Items</title><main id="m"></main><script>
+const q = new URLSearchParams(location.search), m = document.getElementById('m');
+if (q.has('item')) m.innerHTML = `<h1>Item ${q.get('item')}</h1><p>Made up</p>`;
+else {
+  const p = Number(q.get('p') || 1);
+  m.innerHTML = '<h1>List</h1>' + Array.from({ length: 12 }, (_, i) => (p - 1) * 12 + i + 1).map((n) => `<div class="row"><a href="?item=${n}">Item ${n}</a></div>`).join('') + (p < 4 ? `<a class="next" href="?p=${p + 1}">Older</a>` : '');
+}
+</script>

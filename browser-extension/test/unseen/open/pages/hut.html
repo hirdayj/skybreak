@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Hut</title>
+<style>body{font:17px/1.5 "Palatino Linotype",serif;margin:30px auto;max-width:600px;background:#f4f1ea}dl{display:grid;grid-template-columns:160px 1fr;gap:6px}dt{color:#667}dd{margin:0}</style>
+<a href="huts.html">All huts</a><h1>…</h1><dl></dl>
+<script>(()=>{const N=['Aldergap','Birkfell','Cairnsey','Drovers Rest','Elmscar','Fennick','Greyholt','Hollin Top','Inverlode','Jackdaw','Kestrel Nook','Larchend','Mossgate','Netherby','Otterstone','Pinewatch','Quarry End','Ravenloft','Stonebeck','Thornlee','Uplow','Varnholt','Wetherlam Nook','Yewdale Bield','Ashgill','Blackrigg','Copperhow','Dunnock'];
+const q=+new URLSearchParams(location.search).get('h'),i=N.findIndex((_,k)=>(k*37+11)%101===q);if(i<0)return document.querySelector('h1').textContent='No such hut';
+const el=[1210,1875,940,2210,1432,1690,2388,1120,1745,2050,1333,1980,860,1512,2145,1601,1090,2301,1777,1254,1933,2097,1466,2256,1390,1822,990,1555][i];const wet=![3,6,14,17,23].includes(i);
+document.querySelector('h1').textContent=N[i];setTimeout(()=>{document.querySelector('dl').innerHTML=`<dt>Height</dt><dd>${el.toLocaleString('en-US')} m</dd><dt>Beds</dt><dd>${8+(i*5)%23}</dd><dt>Running water</dt><dd>${wet?'Yes':'No, bring your own'}</dd><dt>Stove</dt><dd>${i%2?'Wood':'Gas'}</dd>`},140)})()</script></html>

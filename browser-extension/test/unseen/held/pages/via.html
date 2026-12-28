@@ -1,0 +1,9 @@
+<!doctype html><html lang="it"><meta charset="utf-8"><title>Ai blocchi</title>
+<style>body{margin:0;height:100vh;background:#b3422e;color:#fff;font-family:Impact,"Arial Narrow",sans-serif;display:grid;place-items:center;text-align:center}.w{font-size:110px;letter-spacing:4px;min-height:130px}p{font:18px Arial}button{font:22px Arial;padding:10px 30px}</style>
+<div><p>Otto partenze. Si parte solo al via, con la barra spaziatrice.</p><div class="w" aria-live="assertive"></div><p class="r"></p><button>Inizia</button></div>
+<script>(()=>{const w=document.querySelector('.w'),r=document.querySelector('.r'),b=document.querySelector('button');const L=['PRONTI','VIA','VITA','FERMI','VIA','VINO','VIA','VIA','DIVA','PRONTI','VIA','VIOLA','VIA','FERMI','VIA','VITA','VIA'];
+const S=window.__state={runs:0,done:false,good:0,bad:0,missed:0};let cur='',hit=false,tok=0;const W=t=>new Promise(q=>setTimeout(q,t));
+b.onclick=async()=>{const k=++tok;Object.assign(S,{runs:S.runs+1,done:false,good:0,bad:0,missed:0});b.blur();b.style.display='none';r.textContent='';
+ for(let i=0;i<L.length;i++){cur='';w.textContent='';await W(350+(i*389)%900);cur=L[i];hit=false;w.textContent=cur;await W(cur==='VIA'?650:800);if(cur==='VIA'&&!hit)S.missed++}
+ cur='';w.textContent='FINE';S.done=true;r.textContent=`${S.good} partenze buone, ${S.bad} false, ${S.missed} perse`;b.textContent='Ancora';b.style.display=''};
+window.addEventListener('keydown',e=>{if(!(e.key===' '||e.code==='Space')||!S.runs||S.done)return;e.preventDefault();if(e.repeat)return;if(cur==='VIA'&&!hit){hit=true;S.good++;r.textContent='Buona!'}else{S.bad++;r.textContent='Falsa partenza'}})})()</script></html>

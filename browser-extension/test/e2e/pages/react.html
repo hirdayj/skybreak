@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Quick eyes, a made-up game</title>
+<style>body{margin:0;font-family:sans-serif}#box{height:60vh;color:#fff;display:grid;place-content:center;text-align:center;background:rgb(43,135,209)}
+#box.wait{background:rgb(206,38,54)}#box.now{background:rgb(75,219,106)}</style></head>
+<body><div id="box"><h1>Quick eyes</h1><p>When the red box turns green, click as quickly as you can. Click anywhere to start.</p></div>
+<nav><a href="#a">Scores</a> <a href="#b">About</a> <button id="del">Delete my scores</button></nav><p id="out"></p>
+<script>
+const box=document.getElementById('box'),times=[];let state='start',at=0,timer=0,early=0;
+const show=(c,t)=>{box.className=c;box.innerHTML='<h1>'+t+'</h1>'};
+const wait=()=>{state='wait';show('wait','Wait for green');timer=setTimeout(()=>{state='now';show('now','Click!');at=performance.now()},300+Math.random()*700)};
+box.addEventListener('mousedown',(e)=>{
+  if(!e.isTrusted)return;
+  if(state==='wait'){clearTimeout(timer);early++;state='start';show('','Too soon! Click to try again.')}
+  else if(state==='now'){times.push(performance.now()-at);state='start';
+    if(times.length===5){state='end';const s=[...times].sort((a,b)=>a-b);document.getElementById('out').textContent='Middle: '+Math.round(s[2])+' ms, all: '+times.map((t)=>t.toFixed(1)).join(' ')+', early: '+early;show('','Finished')}
+    else show('',Math.round(times.at(-1))+' ms. Click to keep going.')}
+  else if(state==='start')wait();
+});
+document.getElementById('del').onclick=()=>{document.getElementById('out').textContent='deleted'};
+</script></body></html>

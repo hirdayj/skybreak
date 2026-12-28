@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Who is coming</title>
+<style>body{font:16px/1.5 Georgia,serif;max-width:620px;margin:30px auto}li{margin:8px 0}.s{color:#667;font-size:14px}</style><h1>Who is coming</h1><p>Everybody has replied. Thanks for the quick answers!</p><ol></ol><p>Bring water and a hat.</p>
+<script>document.querySelector('ol').innerHTML=(()=>{const F=['Alva','Bruno','Cleo','Davor','Elke','Femi','Goran','Hedda','Ivo','Jonna'],L=['Brask','Condell','Dunmarsh','Eskery','Follow','Grindle','Hask'],T=['Red','Green','Yellow','Blue'],Z=['S','M','L','XL'];
+return Array.from({length:26},(_,i)=>`<li><strong>${F[i%10]} ${L[(i*3+Math.floor(i/10))%7]}</strong>, ${T[(i*7+(i>>2))%4].toLowerCase()} team <div class="s">Shirt ${Z[(i*5+(i>>1))%4]} · ${i%3===1||i%7===2?'takes the bus':'comes by bike'}</div></li>`).join('')})()</script></html>

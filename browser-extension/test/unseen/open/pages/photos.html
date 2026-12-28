@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Holiday photos</title>
+<style>body{font:15px "Helvetica Neue",Arial,sans-serif;margin:24px;background:#fafafa}#g{display:grid;grid-template-columns:repeat(4,180px);gap:14px}figure{margin:0;background:#fff;border:1px solid #ddd;padding:8px}.im{height:90px}figcaption{margin:6px 0}.tags{min-height:22px;font-size:12px;color:#557}.tags em{background:#e4ecf7;padding:1px 7px;border-radius:9px;margin-right:4px;font-style:normal}
+dialog{border:0;border-radius:10px;padding:22px;box-shadow:0 8px 40px #0005;opacity:0;transition:opacity .18s}dialog.in{opacity:1}#more{margin:20px 0;padding:8px 20px}</style>
+<h1>Holiday photos</h1><div id="g"></div><button id="more">Show more photos</button>
+<dialog><form method="dialog"><h3></h3><input placeholder="New tag" aria-label="New tag"> <button type="button" class="n">Cancel</button> <button type="button" class="y">Save tag</button></form></dialog>
+<script>(()=>{const P=['Harbour','Old town','Harbour','Mill hill','Market','Harbour','Vineyard','Lighthouse walk','Market','Harbour','Mill hill'];const T=['evening','friends','food'];
+const D=Array.from({length:44},(_,i)=>({p:P[(i*5+(i>>3))%11],d:`${1+(i*3)%28} May`,tags:i%4===3?[T[i%3]]:[]}));const S=window.__state={photos:D.map(d=>({place:d.p,before:[...d.tags],tags:d.tags})),opened:0};
+const g=document.getElementById('g'),m=document.getElementById('more'),dl=document.querySelector('dialog'),inp=dl.querySelector('input');let shown=0,cur=-1,ready=false;
+const tg=i=>D[i].tags.map(t=>`<em>${t.replace(/</g,'&lt;')}</em>`).join('');
+function add(){for(let k=0;k<16&&shown<D.length;k++,shown++){const i=shown,f=document.createElement('figure');f.innerHTML=`<div class="im" style="background:hsl(${(i*47)%360} 40% 70%)"></div><figcaption>${D[i].p}, ${D[i].d}</figcaption><div class="tags">${tg(i)}</div><button>Add tag</button>`;
+ f.querySelector('button').onclick=()=>{if(dl.open)return;S.opened++;cur=i;ready=false;inp.value='';dl.querySelector('h3').textContent=`Tag for ${D[i].p}, ${D[i].d}`;dl.showModal();setTimeout(()=>{dl.classList.add('in');ready=true},120)};g.append(f)}if(shown>=D.length)m.remove()}
+const close=()=>{dl.classList.remove('in');setTimeout(()=>dl.close(),180)};
+dl.querySelector('.n').onclick=close;dl.querySelector('.y').onclick=()=>{if(!ready||!inp.value.trim())return;ready=false;const i=cur,v=inp.value.trim();setTimeout(()=>{D[i].tags.push(v);g.children[i].querySelector('.tags').innerHTML=tg(i);close()},130)};
+dl.querySelector('form').onsubmit=e=>{e.preventDefault();dl.querySelector('.y').click()};
+m.onclick=()=>{m.disabled=true;m.textContent='Loading…';setTimeout(()=>{m.disabled=false;m.textContent='Show more photos';add()},350)};add()})()</script></html>

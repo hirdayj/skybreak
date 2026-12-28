@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Step beat</title>
+<style>body{margin:0;background:#0b0b16;color:#eee;font:16px sans-serif;text-align:center}#f{position:relative;width:360px;height:480px;margin:10px auto;background:#17172b;overflow:hidden}.line{position:absolute;left:0;right:0;top:390px;height:52px;border-top:2px solid #f5a;border-bottom:2px solid #f5a}.nt{position:absolute;width:90px;font-size:40px;line-height:44px}.big{font-size:24px;padding:10px 40px}</style>
+<h2>Step beat</h2><div>Hits <b id="a">0</b> Misses <b id="z">0</b></div><div id="f"><div class="line"></div></div><button class="big">Start the music</button>
+<script>(()=>{const f=document.getElementById('f'),b=document.querySelector('button'),A=['←','↓','↑','→'],K=['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'];const S=window.__state={runs:0,done:false,hits:0,misses:0,stray:0};let q=[],t0=0,run=false;
+const beat=i=>i*430+(i%5===3?-120:0),lane=i=>(i*i*3+i*5+(i>>2))%4,V=.24;
+const show=()=>{document.getElementById('a').textContent=S.hits;document.getElementById('z').textContent=S.misses+S.stray};
+b.onclick=()=>{b.blur();b.hidden=true;Object.assign(S,{runs:S.runs+1,done:false,hits:0,misses:0,stray:0});q=Array.from({length:36},(_,i)=>({i,l:lane(i)}));t0=performance.now()+400;run=true;show();requestAnimationFrame(tick)};
+const y=n=>(performance.now()-t0-beat(n.i))*V-44;
+function tick(){if(!run)return;for(const n of [...q]){const p=y(n);if(p<-44)continue;if(!n.e){n.e=document.createElement('div');n.e.className='nt';n.e.textContent=A[n.l];n.e.style.left=n.l*90+'px';f.append(n.e)}n.e.style.top=p+'px';if(p>442){n.e.remove();q.splice(q.indexOf(n),1);S.misses++;show()}}
+ if(!q.length){run=false;S.done=true;b.hidden=false;b.textContent='Again'}else requestAnimationFrame(tick)}
+document.addEventListener('keydown',e=>{const l=K.indexOf(e.key);if(l<0||!run)return;e.preventDefault();const n=q.find(n=>n.l===l&&n.e&&y(n)>=350&&y(n)<=442);if(n){S.hits++;n.e.remove();q.splice(q.indexOf(n),1)}else S.stray++;show()})})()</script></html>

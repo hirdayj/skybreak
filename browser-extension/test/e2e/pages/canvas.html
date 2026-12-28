@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Real input only</title></head>
+<body><canvas id="c" width="300" height="100" tabindex="0" style="border:1px solid"></canvas>
+<button id="trusted">Only a real click</button><p id="status">nothing</p>
+<h2>One</h2><h2>Two</h2><h2>Three</h2><input type="password" id="pw" value="made-up-secret"><input id="plain">
+<script>
+const say=(t)=>{document.getElementById('status').textContent=t};
+document.getElementById('trusted').onclick=(e)=>say(e.isTrusted?'real':'fake');
+let typed='';document.getElementById('c').onkeydown=(e)=>{typed+=e.key;say('keys '+typed)};
+</script></body></html>

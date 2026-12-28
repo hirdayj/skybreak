@@ -1,0 +1,10 @@
+<!doctype html><html lang="pt"><meta charset="utf-8"><title>Cozinha</title>
+<style>body{font:17px "Segoe UI",sans-serif;background:#fbe9d7;margin:30px}ul{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,200px);gap:16px}li{background:#fff;border-radius:12px;padding:16px}time{font-size:34px;display:block}.go{padding:10px 24px;font:inherit}</style>
+<h1>Cozinha</h1><button class="go">Começar todos</button><ul></ul><p id="fim"></p>
+<script>(()=>{const N=['Arroz','Ovos','Feijão','Bolo','Batatas','Sopa'],T=[14,6,19,9,16,11.5];const S=window.__state={runs:0,res:{},early:0};let end=[],iv;const ul=document.querySelector('ul'),go=document.querySelector('.go');
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+ul.innerHTML=N.map((n,i)=>`<li><strong>${n}</strong><time>${fmt(T[i])}</time><button disabled>Parar</button></li>`).join('');const li=[...ul.children];
+go.onclick=()=>{S.runs++;S.res={};S.early=0;go.disabled=true;const t=performance.now();end=T.map(x=>t+x*1000);li.forEach(l=>l.querySelector('button').disabled=false);clearInterval(iv);
+ iv=setInterval(()=>{const n=performance.now();li.forEach((l,i)=>{if(S.res[N[i]])return;l.querySelector('time').textContent=fmt((end[i]-n)/1000);if(n-end[i]>1000)fin(i,'late','Queimou')});if(Object.keys(S.res).length===6){clearInterval(iv);go.disabled=false;go.textContent='Começar de novo';document.getElementById('fim').textContent='Acabou.'}},50)};
+const fin=(i,r,t)=>{S.res[N[i]]=r;li[i].querySelector('button').disabled=true;li[i].querySelector('time').textContent=t};
+li.forEach((l,i)=>l.querySelector('button').onclick=()=>{const d=performance.now()-end[i];if(d<-20){S.early++;fin(i,'early','Cru')}else fin(i,'ok','No ponto')})})()</script></html>

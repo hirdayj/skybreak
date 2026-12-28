@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lawn trouble</title>
+<style>body{margin:0;background:#6fae4e;font:18px "Comic Sans MS",cursive;color:#17300c;text-align:center}</style><h1>Lawn trouble</h1><lawn-game></lawn-game>
+<script>(()=>{const S=window.__state={runs:0,on:false,moles:0,hogs:0,empty:0,got:0};
+const M='<svg viewBox="0 0 60 60" class="up mole" role="img" aria-label="mole"><ellipse cx="30" cy="38" rx="20" ry="24" fill="#4a3428"/><circle cx="30" cy="30" r="5" fill="#e79"/></svg>',H='<svg viewBox="0 0 60 60" class="up hog" role="img" aria-label="hedgehog"><path d="M6 50 L14 20 L22 14 L30 8 L40 14 L48 22 L55 50Z" fill="#8b6a45"/><circle cx="30" cy="40" r="4" fill="#111"/></svg>';
+customElements.define('lawn-game',class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML=`<style>.g{display:grid;grid-template-columns:repeat(4,100px);gap:14px;justify-content:center;margin:20px}.h{width:100px;height:100px;border-radius:50%;background:#3c2a1c;overflow:hidden}.h svg{width:80px;height:80px;margin:14px 10px;cursor:pointer}button{font:inherit;padding:6px 24px}</style><p>Moles: <b>0</b></p><div class="g">${'<div class="h"></div>'.repeat(16)}</div><button>Start</button>`;
+const c=[...r.querySelectorAll('.h')],b=r.querySelector('b'),go=r.querySelector('button');let n=0,iv;
+go.onclick=()=>{if(S.on)return;S.runs++;S.on=true;S.moles=S.hogs=S.empty=0;b.textContent=0;go.disabled=true;iv=setInterval(()=>{n++;let i=(n*7+(n>>2)*3)%16;if(c[i].firstChild)return;const hog=n%3===0||n%11===4;c[i].innerHTML=hog?H:M;const e=c[i].firstChild;
+ e.addEventListener('mousedown',ev=>{ev.stopPropagation();if(!e.isConnected||!S.on)return;e.remove();hog?S.hogs++:S.moles++;b.textContent=S.moles;if(S.moles>=30){S.on=false;clearInterval(iv);c.forEach(x=>x.innerHTML='');go.disabled=false;go.textContent='Play again';r.querySelector('p').append(' The lawn is safe.')}});
+ setTimeout(()=>e.remove(),hog?1100:620)},300)};
+c.forEach(x=>x.addEventListener('mousedown',()=>{if(S.on&&!x.firstChild)S.empty++}))}})})()</script></html>

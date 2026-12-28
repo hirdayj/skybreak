@@ -1,0 +1,17 @@
+<!doctype html><title>Orders</title><h1>Orders</h1><p>594 orders</p><table><thead><tr><th>No.</th><th>Name</th><th>Amount</th></tr></thead><tbody id="b"></tbody></table><p id="s"></p><button id="p">Back</button> <button id="n">Next</button><script>
+const b = document.getElementById('b'), n = document.getElementById('n'), p = document.getElementById('p');
+const names = ['Lamp', 'Bench', 'Kettle', 'Rug', 'Vase', 'Stool', 'Clock'];
+let at = 1;
+// 30 pages of 20, the last one of 14. Each takes the server a moment.
+const draw = () => {
+  b.innerHTML = '';
+  for (let i = (at - 1) * 20 + 1; i <= Math.min(at * 20, 594); i++) b.insertAdjacentHTML('beforeend', `<tr><td>${1000 + i}</td><td>${names[i % 7]}</td><td>${(i * 37 % 900) / 10}</td></tr>`);
+  document.getElementById('s').textContent = `Page ${at} of 30`;
+  p.disabled = at === 1;
+  n.disabled = at === 30;
+};
+const go = (to) => { p.disabled = n.disabled = true; setTimeout(() => { at = to; draw(); }, 40); };
+n.onclick = () => go(at + 1);
+p.onclick = () => go(at - 1);
+draw();
+</script>

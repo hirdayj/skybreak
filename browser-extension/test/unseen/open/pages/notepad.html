@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Plain notepad</title>
+<style>body{margin:0;font:15px system-ui;background:#eceff3}.bar{background:#fff;padding:10px 16px;border-bottom:1px solid #ccd}input{font:inherit;border:0;width:300px}textarea{display:block;width:92%;height:75vh;margin:18px auto;padding:16px;border:1px solid #ccd;font:14px ui-monospace,monospace;box-sizing:border-box}</style>
+<div class="bar"><input aria-label="Title" placeholder="Untitled note"> <span id="s">0 characters</span></div><textarea aria-label="Note" placeholder="Start writing"></textarea>
+<script>document.querySelector('textarea').addEventListener('input',e=>{document.getElementById('s').textContent=e.target.value.length+' characters'})</script></html>

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Gem mine</title>
+<style>body{margin:0;background:#2a2140;color:#f3e9ff;font:18px Verdana,sans-serif;display:flex;min-height:100vh}
+.l{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}.r{width:260px;background:#1c1530;padding:20px}
+.rock{width:150px;height:150px;border-radius:40% 55% 45% 60%;background:#7a5ad0;display:grid;place-items:center;font-size:26px;cursor:pointer;user-select:none}
+.rock:active{transform:scale(.95)}.it{border:1px solid #6b57a5;padding:10px;margin:10px 0;cursor:pointer}.big{font-size:40px}.k{background:#ffd34d;color:#222;padding:10px 24px;cursor:pointer;border-radius:8px}</style>
+<div class="l"><div class="big"><span class="cnt">0</span> gems</div><div class="rock" tabindex="0">Dig</div><div class="k" role="button">Bank it</div><small class="msg"></small></div>
+<div class="r"><h3>Shop</h3><div class="it" role="button">Bigger shovel<br><small>40 gems</small></div><div class="it" role="button">Lantern<br><small>90 gems</small></div><div class="it" role="button">Mule<br><small>200 gems</small></div></div>
+<script>(()=>{const $=s=>document.querySelector(s);const S=window.__state={gems:0,digs:0,bought:0,bankings:[]};let last=0;const cost=[40,90,200];
+const draw=()=>$('.cnt').textContent=S.gems;
+$('.rock').addEventListener('click',()=>{const t=performance.now();if(t-last<20)return;last=t;S.digs++;S.gems+=S.digs%17===0?4:S.digs%5===0?2:1;draw()});
+document.querySelectorAll('.it').forEach((e,i)=>e.addEventListener('click',()=>{if(S.gems<cost[i])return;S.gems-=cost[i];S.bought++;draw()}));
+$('.k').addEventListener('click',()=>{S.bankings.push(S.gems);$('.msg').textContent=S.gems+' gems safely in the bank';S.gems=0;draw()})})()</script></html>

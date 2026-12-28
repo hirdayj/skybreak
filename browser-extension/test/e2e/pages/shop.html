@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Lantern & Loom, a made-up shop</title>
+<style>body{font:15px/1.4 sans-serif;margin:16px}article{border:1px solid #ccc;padding:8px;margin:8px 0;height:90px}</style></head>
+<body>
+<header><a href="shop.html">Home</a>
+<form role="search" action="shop.html"><input type="search" name="q" aria-label="Search the shop"><button>Search</button></form></header>
+<h1 id="title">Welcome</h1><p id="status">Your cart is empty</p><main id="list"></main>
+<script>
+const all=['Blue kettle','Red kettle','Travel kettle','Wool blanket','Desk lamp','Tea tin'];
+const q=new URLSearchParams(location.search).get('q'); const item=new URLSearchParams(location.search).get('item');
+const list=document.getElementById('list');
+if(item){document.title=item;document.getElementById('title').textContent=item;list.innerHTML='<p>Price: 24.50</p><button id="buy" type="button">Buy now</button><button type="button" id="cart">Add to cart</button>';
+document.getElementById('buy').onclick=()=>{document.getElementById('status').textContent='BOUGHT'};
+document.getElementById('cart').onclick=()=>{document.getElementById('status').textContent='1 item in your cart'};}
+else{if(q)document.getElementById('title').textContent='Results for '+q;
+for(const n of all.filter(n=>!q||n.toLowerCase().includes(q.toLowerCase()))){const a=document.createElement('article');a.innerHTML='<h2><a href="shop.html?item='+encodeURIComponent(n)+'">'+n+'</a></h2><button type="button">Save for later</button>';list.append(a);}}
+</script></body></html>

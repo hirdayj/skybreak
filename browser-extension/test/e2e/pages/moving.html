@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Moving page</title></head>
+<body style="font:15px sans-serif"><div id="top"></div><p id="status">0 right, 0 wrong</p>
+<button type="button" id="wrong">Remove</button><button type="button" id="right">Keep</button>
+<script>
+let r=0,w=0;const show=()=>document.getElementById('status').textContent=r+' right, '+w+' wrong';
+document.getElementById('right').onclick=()=>{r++;show()};document.getElementById('wrong').onclick=()=>{w++;show()};
+window.shift=()=>{const d=document.createElement('div');d.style.height='17px';d.textContent='banner';document.getElementById('top').append(d);if(document.getElementById('top').children.length>12)document.getElementById('top').innerHTML=''};
+document.getElementById('right').addEventListener('mouseover',()=>{});
+setInterval(window.shift,30);
+</script></body></html>

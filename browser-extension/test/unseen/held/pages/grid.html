@@ -1,0 +1,4 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Blank sheet</title>
+<style>body{margin:0;font:13px Arial}table{border-collapse:collapse}th{background:#eee;font-weight:400;width:40px;border:1px solid #ccc}td{border:1px solid #ccc;padding:0}td input{border:0;width:170px;padding:5px;font:inherit}</style>
+<table><thead><tr><th></th></tr></thead><tbody></tbody></table>
+<script>document.querySelector('thead tr').innerHTML='<th></th>'+[...'ABCDEF'].map(c=>`<th>${c}</th>`).join('');document.querySelector('tbody').innerHTML=Array.from({length:80},(_,i)=>`<tr><th>${i+1}</th>${[...'ABCDEF'].map(c=>`<td><input aria-label="${c}${i+1}"></td>`).join('')}</tr>`).join('')</script></html>

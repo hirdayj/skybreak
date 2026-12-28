@@ -1,0 +1,8 @@
+<!doctype html><html lang="sv"><meta charset="utf-8"><title>Lånade verktyg</title>
+<style>body{font:16px/1.4 Verdana,sans-serif;margin:30px;color:#123}article{display:grid;grid-template-columns:30px 220px 200px 140px;padding:8px;border-bottom:1px solid #cdd}article:nth-child(even){background:#f3f7f7}a{color:#066}</style>
+<h1>Lånade verktyg</h1><p id="sum"></p><main></main><p id="nav"></p>
+<script>(()=>{const V=['Borrmaskin','Stege','Häcksax','Sticksåg','Skottkärra','Vattenpass','Slipmaskin'],F=['Asta','Birk','Disa','Folke','Greta','Holger','Idun','Kettil'],X=['I tid','Försenad','Återlämnad','I tid','Försenad','Reserverad'];
+const D=Array.from({length:68},(_,i)=>({v:`${V[(i*3)%7]} ${i+1}`,f:F[(i*5)%8],s:X[(i*i+i*2+(i>>2))%6]}));const S=window.__state={late:D.map(d=>d.s==='Försenad'),ticked:D.map((d,i)=>d.s==='Försenad'&&i%9===4)};let p=0;const M=document.querySelector('main'),A=document.getElementById('nav');const P=Math.ceil(D.length/14);
+function draw(){document.getElementById('sum').textContent=`Sida ${p+1} av ${P}`;M.innerHTML=D.slice(p*14,p*14+14).map((d,k)=>`<article><input type="checkbox" data-i="${p*14+k}" ${S.ticked[p*14+k]?'checked':''}><b>${d.v}</b><span>lånad av ${d.f}</span><span>${d.s}</span></article>`).join('');
+ A.innerHTML=(p?'<a href="#" class="b">Föregående sida</a> &nbsp; ':'')+(p<P-1?'<a href="#" class="f">Nästa sida</a>':'')}
+M.addEventListener('change',e=>{S.ticked[+e.target.dataset.i]=e.target.checked});A.onclick=e=>{if(e.target.tagName!=='A')return;e.preventDefault();p+=e.target.className==='f'?1:-1;M.style.visibility='hidden';A.innerHTML='';setTimeout(()=>{M.style.visibility='';draw()},260)};draw()})()</script></html>

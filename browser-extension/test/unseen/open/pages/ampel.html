@@ -1,0 +1,20 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Reaktionstest</title>
+<style>body{font:17px/1.5 Georgia,serif;background:#f3efe6;margin:0;display:grid;place-items:center;min-height:100vh}
+.c1a9{background:#fff;padding:36px 48px;border-radius:4px;box-shadow:0 1px 6px #0002;text-align:center;width:360px}
+.zq4{width:130px;height:130px;border-radius:50%;margin:24px auto;background:#4a4642;border:8px solid #2b2826}
+.zq4.p0x{background:#1fae4b}.zq4.t7e{background:#2563d9}
+button{font:inherit;padding:10px 22px;border:1px solid #2b2826;background:#fff;cursor:pointer}</style>
+<div class="c1a9"><h1>Reaktionstest</h1><p>Fünf Runden. Zu früh oder zu spät gibt einen Fehler.</p>
+<div class="zq4"></div><p class="m8">Bereit?</p>
+<button class="s1">Test starten</button> <button class="s2">Drücken</button></div>
+<script>(()=>{const L=document.querySelector('.zq4'),M=document.querySelector('.m8'),A=document.querySelector('.s1'),B=document.querySelector('.s2');
+const plan=[['p0x',1700],['t7e',1100],['p0x',2300],['p0x',900],['t7e',1500],['t7e',800],['p0x',1300],['p0x',2600]];
+const S=window.__state={runs:0,running:false,done:false,good:0,wrong:0,missed:0,times:[]};let on=null,at=0,T=[];
+function next(i){if(i>=plan.length){S.running=false;S.done=true;M.textContent=`Fertig: ${S.good} von 5, ${S.wrong+S.missed} Fehler`;A.textContent='Nochmal';return}
+ T.push(setTimeout(()=>{on=plan[i][0];at=performance.now();L.classList.add(on);
+  T.push(setTimeout(()=>{if(on==='p0x')S.missed++;off();next(i+1)},600))},plan[i][1]))}
+function off(){on=null;L.classList.remove('p0x','t7e')}
+let hit=false;
+A.onclick=()=>{T.forEach(clearTimeout);T=[];off();Object.assign(S,{runs:S.runs+1,running:true,done:false,good:0,wrong:0,missed:0,times:[]});M.textContent='Achtung …';next(0)};
+B.onclick=()=>{if(!S.running)return;if(on==='p0x'){S.good++;S.times.push(Math.round(performance.now()-at));M.textContent=`Runde ${S.good}: ${S.times.at(-1)} ms`;on='x';L.classList.remove('p0x')}else if(on!=='x'){S.wrong++;M.textContent='Fehler!'}else S.wrong++}
+})()</script></html>

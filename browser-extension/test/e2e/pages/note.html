@@ -1,0 +1,10 @@
+<!doctype html><title>Notes</title><h1>Notes</h1><p id="s">Empty</p><div id="e" contenteditable="true" role="textbox" aria-label="Note" style="min-height:200px;border:1px solid"></div><script>
+const e = document.getElementById('e');
+// Every order once, in order, with its own name and amount.
+e.addEventListener('input', () => setTimeout(() => {
+  const rows = [...e.querySelectorAll('tr')].map((r) => [...r.cells].map((c) => c.textContent.trim())).filter((r) => /^\d+$/.test(r[0]));
+  const names = ['Lamp', 'Bench', 'Kettle', 'Rug', 'Vase', 'Stool', 'Clock'];
+  const right = rows.every((r, i) => Number(r[0]) === 1001 + i && r[1] === names[(i + 1) % 7] && Number(r[2]) === ((i + 1) * 37 % 900) / 10);
+  document.getElementById('s').textContent = `Here: ${rows.length} orders, ${right ? 'all right' : 'something wrong'}`;
+}));
+</script>

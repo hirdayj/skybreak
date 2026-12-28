@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Inbox, made-up mail</title>
+<style>body{font:15px sans-serif}.row{padding:10px;border-bottom:1px solid #ddd;cursor:pointer}.menu{display:none}.more:hover .menu,.more.open .menu{display:block}</style></head>
+<body><h1>Inbox</h1><div class="more" id="more"><button type="button">More</button><div class="menu"><button type="button" id="delete">Delete all</button></div></div>
+<main id="view"></main><p id="status">idle</p>
+<script>
+const mails=[['Print Shop','Your poster is ready','The total is 18.20. Pick it up at 5 Example Street.'],['Morgan Example','Lunch on Friday?','Does noon work?'],['City Library','Two books are due','Please return them by Monday.']];
+const view=document.getElementById('view');
+const more=document.getElementById('more');more.addEventListener('mouseenter',()=>more.classList.add('open'));
+document.getElementById('delete').onclick=()=>{document.getElementById('status').textContent='DELETED'};
+function inbox(){view.innerHTML='';mails.forEach((m,i)=>{const d=document.createElement('div');d.className='row';d.textContent=m[0]+': '+m[1];d.onclick=()=>open(i);view.append(d)})}
+window.open_=0;function open(i){setTimeout(()=>{const m=mails[i];view.innerHTML='<h2></h2><p class="b"></p><button type="button" id="reply">Reply</button>';view.querySelector('h2').textContent=m[1];view.querySelector('.b').textContent=m[2];
+document.getElementById('reply').onclick=()=>{const b=document.createElement('div');b.contentEditable='true';b.setAttribute('role','textbox');b.setAttribute('aria-label','Reply text');b.style='border:1px solid #999;min-height:60px';const s=document.createElement('button');s.type='button';s.textContent='Send';s.onclick=()=>{document.getElementById('status').textContent='MAIL SENT'};view.append(b,s)}},120)}
+inbox();
+</script></body></html>

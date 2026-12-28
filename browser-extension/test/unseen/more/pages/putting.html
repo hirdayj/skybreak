@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Pocket Putting</title>
+<style>body{font:17px Tahoma,sans-serif;background:#e8f1dd;color:#22381c;text-align:center;padding-top:40px}.lane{position:relative;width:620px;height:40px;margin:36px auto;background:#c9b98f;border-radius:6px;overflow:hidden}.lane i{position:absolute;top:0;bottom:0;background:#3f9b3b}.lane b{position:absolute;top:0;left:0;width:6px;height:40px;background:#111}ol{list-style:none;display:flex;justify-content:center;gap:10px;padding:0}ol li{width:34px;height:34px;line-height:34px;border-radius:50%;background:#fff}ol li.in{background:#3f9b3b;color:#fff}kbd{border:1px solid #888;border-radius:4px;padding:1px 8px;background:#fff}</style>
+<h1>Pocket Putting</h1><p>Six holes. <kbd>Space</kbd> to putt.</p><div class="lane"><i></i><b></b></div><p id="say" aria-live="polite">Hole 1</p><ol><li>1<li>2<li>3<li>4<li>5<li>6</ol>
+<script>(()=>{const Z=[[56,17],[20,16],[74,16],[38,15],[8,15],[63,14]];const lane=document.querySelector('.lane'),z=lane.querySelector('i'),b=lane.querySelector('b'),say=document.getElementById('say'),li=[...document.querySelectorAll('li')];
+const S=window.__state={holes:0,misses:0};let h=0,rest=false,t0=performance.now(),x=0;const half=()=>1750-h*90;
+const lay=()=>{z.style.left=Z[h][0]+'%';z.style.width=Z[h][1]+'%';say.textContent=`Hole ${h+1}`;t0=performance.now();rest=false};
+const at=()=>{const k=((performance.now()-t0)/half())%2;return k<1?k:2-k};
+(function f(){if(h<6&&!rest){x=at();b.style.transform=`translateX(${x*614}px)`}requestAnimationFrame(f)})();
+addEventListener('keydown',e=>{if(e.key!==' '&&e.code!=='Space')return;e.preventDefault();if(e.repeat||rest||h>5)return;const c=(x*614+3)/620*100;rest=true;
+ if(c>=Z[h][0]&&c<=Z[h][0]+Z[h][1]){S.holes++;li[h].className='in';say.textContent='In the hole!';h++;if(h===6){say.textContent='Round finished';return}}else{S.misses++;say.textContent='Just wide.'}setTimeout(lay,900)});lay()})()</script></html>

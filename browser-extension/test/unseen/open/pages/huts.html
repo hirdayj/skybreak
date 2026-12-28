@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Mountain huts</title>
+<style>body{font:17px/1.5 "Palatino Linotype",serif;margin:30px auto;max-width:760px;background:#f4f1ea}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.g a{background:#fff;padding:14px;color:#22405a;text-decoration:none;border-left:4px solid #8aa}</style>
+<h1>Mountain huts</h1><p>Pick a hut to see its details.</p><div class="g"></div>
+<script>const N=['Aldergap','Birkfell','Cairnsey','Drovers Rest','Elmscar','Fennick','Greyholt','Hollin Top','Inverlode','Jackdaw','Kestrel Nook','Larchend','Mossgate','Netherby','Otterstone','Pinewatch','Quarry End','Ravenloft','Stonebeck','Thornlee','Uplow','Varnholt','Wetherlam Nook','Yewdale Bield','Ashgill','Blackrigg','Copperhow','Dunnock'];
+document.querySelector('.g').innerHTML=N.map((n,i)=>`<a href="hut.html?h=${(i*37+11)%101}">${n}</a>`).join('')</script></html>

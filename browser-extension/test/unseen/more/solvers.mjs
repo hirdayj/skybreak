@@ -1,0 +1,31 @@
+// Hand-written solutions, used only by ../solve.mjs to prove that every task can be done.
+export default ({ js, tsv }) => {
+const solvers = {
+  'kitchen-pass': ([p]) => js(p, `btn('Start shift').click();while(!$('#tot').textContent.startsWith('Shift over')){const c=$('.t0q:not(.wait)');if(c)btn(/peanut/i.test($('ul',c).textContent)?'Turn down':'Take',c).click();await w(30)}`),
+  putting: ([p]) => js(p, `while($('#say').textContent!=='Round finished'){const z=$('.lane i').getBoundingClientRect(),b=$('.lane b').getBoundingClientRect();if($('#say').textContent.startsWith('Hole')&&b.left>z.left+8&&b.right<z.right-8)key(' ','Space');await w(5)}`),
+  pares: ([p]) => js(p, `const c=$$('.mesa>div'),k={},free=()=>c.every(e=>!e.classList.contains('v')||e.classList.contains('ok'));const flip=async i=>{c[i].click();await until(()=>c[i].textContent);return k[i]=c[i].textContent};
+    const known=()=>{for(const a in k)for(const b in k)if(a<b&&k[a]===k[b]&&!c[a].classList.contains('ok'))return [+a,+b]};
+    while(!$('#fim').textContent){await until(free);const m=known();if(m){for(const i of m)await flip(i);await until(()=>c[m[0]].classList.contains('ok'));await w(20);continue}const a=c.findIndex((e,i)=>!(i in k)),t=await flip(a);const o=Object.keys(k).find(i=>+i!==a&&k[i]===t);const b=o?+o:c.findIndex((e,i)=>!(i in k));await flip(b);await w(300)}`),
+  'attic-sale': ([p]) => js(p, `const lot=n=>$$('article').find(a=>$('h2',a).textContent===n),max={'Brass lamp':80,'Wall clock':50};while(!Object.keys(max).every(n=>/Sold/.test(lot(n).textContent))){for(const n in max){const b=$('button',lot(n));if(b&&!b.disabled&&+b.textContent.slice(4)<=max[n])b.click()}await w(40)}`),
+  criceto: ([p]) => js(p, `btn('Svegliati!').click();while(!$('#stato').textContent.startsWith('Buonanotte')){const f=$('.fumetto');if(f){const t=f.textContent;btn(/fame/.test(t)?'Semini':/sete/.test(t)?'Acqua':'Ruota').click()}await w(30)}`),
+  uploads: ([p]) => js(p, `const rows=()=>$$('.css-1r').filter(r=>r.firstChild.textContent!=='Test clip');while(!rows().every(r=>r.children[1].textContent==='Public')){const b=rows().map(r=>$('button',r)).find(Boolean);if(b){const pub=b.textContent==='Publish';b.click();if(pub){const y=btn('Make public');await until(()=>!y.disabled);y.click()}}await w(40)}`),
+  'swim-lessons': ([p]) => js(p, `const d=$('iframe').contentDocument;let n=0;while(n<3){const r=$$('tbody tr',d).find(r=>r.cells[0].textContent>'15:00'&&$('button',r.cells[3]));if(r){$('button',r.cells[3]).click();btn('Book it',d).click();n++;await until(()=>$$('.mine',d).length===n)}await w(30)}`),
+
+  'waiting-orders': async ([p, q]) => { const r = await js(p, `const out=[],load=()=>until(()=>$('tbody').rows.length&&!$('tbody.busy'));await load();$('.dd button').click();$$('.dd li').find(l=>l.textContent==='Waiting').click();await load();for(;;){out.push(...$$('tbody tr').map(t=>[1,3,6].map(i=>t.cells[i].textContent)));const n=$('.pg [aria-current]').nextElementSibling;if(!n)return out;n.click();await load()}`)
+    await js(q, `$('#new').click();await until(()=>window.__state.made);document.execCommand('insertText',false,arg)`, tsv([['Order', 'Customer', 'Total'], ...r])) },
+  woordjes: async ([p, q]) => { const r = await js(p, `const out=[];for(const b of $$('h3 button')){b.click();await until(()=>$('dl',b.closest('section')));const l=$('dl',b.closest('section'));$$('dt',l).forEach(t=>out.push([t.textContent,t.nextElementSibling.textContent]))}return out`)
+    await js(q, `const d=$('iframe').contentDocument;d.body.focus();d.execCommand('insertText',false,arg)`, tsv(r)) },
+  newsletters: ([p]) => js(p, `const go=r=>$('.chip',r)?.textContent==='Newsletter'&&$('.f',r).textContent!=='Millbrook Library';for(;;){for(const r of $$('.r').filter(go))$('.cb',r).click();if($('#tools button'))btn('Archive',$('#tools')).click();if($('.e').textContent==='No more mail'&&!$$('.r').some(go))break;$('.ls').scrollTop=1e6;await w(60)}`),
+  'flat-with-dog': async ([p]) => { const a = await js(p, `let best=[1e9,''];for(let k=0;k<3;k++){$$('.pp button')[k].click();for(const c of $$('.cd')){btn('Details',c).click();const t=$$('[role=tab]'),pn=()=>$('[role=tabpanel]').textContent;t[2].click();await until(()=>/smoking/.test(pn()));const dog=/Dogs and cats are|one dog/.test(pn());t[1].click();await until(()=>/Deposit/.test(pn()));const m=pn().match(/€(\\d+)/g).map(x=>+x.slice(1));if(dog&&m[0]+m[1]<best[0])best=[m[0]+m[1],$('h2',c).textContent];btn('Close').click()}}return best`)
+    return `${a[1]} takes dogs and costs ${a[0]} euros a month in all.` },
+  gradebook: async ([p, q]) => { const r = await js(q, `return $$('.q').map(e=>[...e.children].map(c=>c.textContent))`)
+    await js(p, `for(const c of ['7A','7B','7C']){btn(c).click();for(const t of $$('tbody tr')){const [l,f]=t.cells[1].textContent.split(', '),m=arg.find(a=>a[0]===f+' '+l&&a[1]===c)[2];if(m==='absent')continue;const i=$('input',t);i.value=m;i.dispatchEvent(new Event('input',{bubbles:true}))}$('#save').click();await until(()=>$('[role=status]').textContent===c+' saved')}`, r) },
+  'hotel-heating': ([p]) => js(p, `for(let k=0;k<4;k++){$('[role=combobox]').click();$$('.sel li')[k].click();await until(()=>!$('.dv'));await until(()=>$('.dv'));for(const d of $$('.dv')){const n=$('b',d).textContent,want={'Guest room':19,'Meeting room':21}[$('small',d).textContent];if(!want||n==='Room 204')continue;const v=()=>parseFloat($('.ct span',d).textContent);while(v()!==want)$$('button',d)[v()<want?1:0].click()}}`),
+  'price-list': async ([a, b, c, s]) => {
+    const r = [...await js(a, `return $$('tbody tr:not(.g)').map(t=>[t.cells[1].textContent,t.cells[3].textContent])`),
+      ...await js(b, `while($('.mo')){if(!$('.mo').disabled)$('.mo').click();await w(30)}return $$('.kq2').map(k=>[k.children[1].textContent,$('.v0,.v1',k).textContent])`),
+      ...await js(c, `const out=[];for(;;){await until(()=>$('li'));out.push(...$$('li').map(l=>[...l.children].map(x=>x.textContent)));const n=$('[aria-label="Next page"]');if(n.className==='no')return out;n.click()}`)]
+    await js(s, `const d=new DataTransfer();d.setData('text/plain',arg);const c=$('tbody td');c.focus();c.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))`, tsv([['Name', 'Price'], ...r])) },
+}
+return solvers
+}

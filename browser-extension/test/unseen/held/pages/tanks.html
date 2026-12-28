@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Water tanks</title>
+<style>body{font:16px "Lucida Sans",sans-serif;margin:30px;background:#eef5f7}.row{display:flex;gap:22px}.tank{width:170px;background:#fff;border-radius:10px;padding:14px;text-align:center}.gl{height:180px;border:3px solid #567;border-top:0;position:relative}.gl div{position:absolute;bottom:0;left:0;right:0;background:#5bb1d6;height:0}.num{font-size:30px;margin:8px}button{font:inherit;margin:3px}</style>
+<h1>Water tanks</h1><p>Each tank holds one hundred litres.</p><div class="row"></div>
+<script>(()=>{const N=['North tank','East tank','South tank','West tank'],rate=[9,17,12,22];const S=window.__state={level:[0,0,0,0],open:[false,false,false,false],opened:[0,0,0,0],drained:0};
+document.querySelector('.row').innerHTML=N.map(n=>`<section class="tank"><h3>${n}</h3><div class="gl"><div></div></div><div class="num"><output>0</output> L</div><button>Open tap</button><button>Close tap</button><button>Empty</button></section>`).join('');
+document.querySelectorAll('.tank').forEach((t,i)=>{const [o,c,e]=t.querySelectorAll('button'),out=t.querySelector('output'),g=t.querySelector('.gl div');let last=0;
+ o.onclick=()=>{if(S.open[i])return;S.open[i]=true;S.opened[i]++;last=performance.now()};c.onclick=()=>{S.open[i]=false};e.onclick=()=>{S.drained++;S.open[i]=false;S.level[i]=0;out.textContent=0;g.style.height=0};
+ setInterval(()=>{if(!S.open[i])return;const n=performance.now();S.level[i]=Math.min(100,S.level[i]+rate[i]*(1+.35*Math.sin(n/700+i))*(n-last)/1000);last=n;out.textContent=Math.floor(S.level[i]);g.style.height=S.level[i]+'%'},40)})})()</script></html>

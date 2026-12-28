@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Lesson board</title>
+<style>body{margin:16px;font:15px Arial,sans-serif;color:#123}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cfe0e4;padding:6px;text-align:center;height:26px}td{color:#9aa}td.mine{background:#cdebd2;color:#164}td button{font:inherit;background:#ffd76a;border:1px solid #b98d12;border-radius:5px;padding:2px 8px}#hold{margin-top:14px;padding:12px;background:#fff6d9;display:none}#hold.on{display:block}#hold button{font:inherit;padding:4px 14px;margin-left:8px}</style>
+<table><thead><tr><th>Time</th><th>Wednesday</th><th>Thursday</th><th>Friday</th><th>Saturday</th></tr></thead><tbody></tbody></table><div id="hold" role="alertdialog"><span></span><button>Let it go</button><button>Book it</button></div>
+<script>(()=>{const H=['10:00','11:30','13:00','14:30','15:30','16:00','16:30','17:00','17:30','18:00'],D=['Wednesday','Thursday','Friday','Saturday'];const S=parent.__state;const tb=document.querySelector('tbody'),hold=document.getElementById('hold'),[no,yes]=hold.querySelectorAll('button');
+tb.innerHTML=H.map(h=>`<tr><th>${h}</th>${D.map(()=>'<td>Full</td>').join('')}</tr>`).join('');const cell=(d,h)=>tb.rows[h].cells[d+1];const mine=new Set();let held=null,ht;
+const Q=[[1,5],[2,1],[2,6],[3,7],[0,4],[2,3],[2,9],[1,8],[3,5],[2,5],[2,0],[0,6],[2,8],[1,7],[2,2],[2,4],[3,4],[0,9],[2,7]];let q=0;
+const full=c=>{if(!c.classList.contains('mine'))c.textContent='Full'};
+function offer(){const [d,h]=Q[q++%Q.length],c=cell(d,h),k=d+'-'+h;if(mine.has(k)||held===k||c.firstElementChild)return;c.innerHTML='<button>1 free</button>';const t=setTimeout(()=>{if(held!==k)full(c)},2400);
+ c.firstChild.onclick=()=>{if(held)return;clearTimeout(t);held=k;S.holds++;c.textContent='On hold';hold.className='on';hold.firstChild.textContent=`${D[d]} at ${H[h]} is held for you.`;ht=setTimeout(()=>off(c),6000);
+  no.onclick=()=>off(c);yes.onclick=()=>{clearTimeout(ht);yes.onclick=null;hold.firstChild.textContent='Booking…';setTimeout(()=>{mine.add(k);S.booked.push([D[d],H[h]]);c.className='mine';c.textContent='Yours';held=null;hold.className=''},300)}}}
+const off=c=>{clearTimeout(ht);held=null;hold.className='';full(c)};setInterval(offer,950)})()</script></html>

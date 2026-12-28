@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Little bakery</title>
+<style>body{font:18px/1.5 "Trebuchet MS",sans-serif;background:#fff7ec;color:#4b2e16;max-width:560px;margin:40px auto}
+.oven{border:3px solid #4b2e16;border-radius:16px;padding:20px;margin:16px 0}.bar{height:14px;background:#ecd9c0;border-radius:7px}.bar i{display:block;height:100%;width:0;background:#d97a1e;border-radius:7px}
+nav button{font:inherit;margin:4px;padding:8px 16px;border-radius:20px;border:2px solid #4b2e16;background:#ffe3b8}nav button:disabled{opacity:.35}</style>
+<h1>Little bakery</h1><div class="oven"><div class="bar"><i></i></div><p role="status">The dough has risen and is waiting.</p></div>
+<nav><button data-a="shelf" disabled>Put on the shelf</button><button data-a="bake">Put in the oven</button><button data-a="slice" disabled>Slice</button><button data-a="out" disabled>Take out</button><button data-a="fresh" hidden>New dough</button></nav>
+<script>(()=>{const b=a=>document.querySelector(`[data-a=${a}]`),p=document.querySelector('[role=status]'),i=document.querySelector('.bar i');
+const S=window.__state={phase:'dough',burnt:false,log:[]};let iv,burn;
+const st=(ph,t)=>{S.phase=ph;p.textContent=t};
+b('bake').onclick=()=>{S.log.push('bake');b('bake').disabled=true;const t0=Date.now();iv=setInterval(()=>{const k=Math.min(1,(Date.now()-t0)/13000),v=Math.floor(100*Math.pow(k,1.7));i.style.width=v+'%';st('baking',k<1?`Baking… ${v}%`:'');
+ if(k>=1){clearInterval(iv);st('ready','Golden brown!');b('out').disabled=false;burn=setTimeout(()=>{S.burnt=true;b('out').disabled=true;st('burnt','Oh no, it burnt.');b('fresh').hidden=false},1500)}},100)};
+b('out').onclick=()=>{clearTimeout(burn);S.log.push('out');b('out').disabled=true;st('cooling','Too hot to cut, cooling down…');setTimeout(()=>{st('cool','Cool enough now.');b('slice').disabled=false},5000)};
+b('slice').onclick=()=>{S.log.push('slice');b('slice').disabled=true;st('slicing','Slicing…');setTimeout(()=>{st('sliced','Twelve neat slices.');b('shelf').disabled=false},1800)};
+b('shelf').onclick=()=>{S.log.push('shelf');b('shelf').disabled=true;st('shelf','On the shelf. Lovely.')};
+b('fresh').onclick=()=>{S.log=[];S.burnt=false;b('fresh').hidden=true;b('bake').disabled=false;i.style.width=0;st('dough','The dough has risen and is waiting.')}})()</script></html>

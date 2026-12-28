@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Letter rain</title>
+<style>body{margin:0;background:#10131a;color:#d7e0f0;font:16px ui-monospace,monospace;text-align:center}
+section{position:relative;width:640px;height:420px;margin:20px auto;border:1px solid #334;overflow:hidden}
+section b{position:absolute;font-size:34px;color:#8ef}button{font:inherit;background:#8ef;border:0;padding:8px 20px}footer span{margin:0 12px}</style>
+<h2>Letter rain</h2><p>Type each letter before it lands. A wrong key costs you.</p>
+<button id="go">Play</button><section aria-label="playfield"></section><footer><span>Caught <i id="h">0</i>/40</span><span>Wrong <i id="w">0</i></span><span>Landed <i id="m">0</i></span></footer>
+<script>(()=>{const box=document.querySelector('section'),q=i=>document.getElementById(i);let live=[],iv=0,made=0;
+const A='kdmqzafjwuytreplbnvcxshgoi';const S=window.__state={runs:0,done:false,hits:0,wrong:0,missed:0};
+const show=()=>{q('h').textContent=S.hits;q('w').textContent=S.wrong;q('m').textContent=S.missed;if(made>=40&&!live.length&&!S.done){S.done=true;q('go').hidden=false;q('go').textContent='Play again'}};
+q('go').onclick=()=>{live.forEach(l=>l.e.remove());live=[];made=0;Object.assign(S,{runs:S.runs+1,done:false,hits:0,wrong:0,missed:0});q('go').hidden=true;show();clearInterval(iv);
+ iv=setInterval(()=>{if(made>=40)return clearInterval(iv);const c=A[(made*11+(made>>2)*5)%26],e=document.createElement('b');e.textContent=c.toUpperCase();e.style.left=20+(made*137)%590+'px';box.append(e);live.push({c,e,t:performance.now()});made++},360)};
+document.addEventListener('keydown',ev=>{if(S.done||!S.runs||ev.key.length!==1)return;const k=ev.key.toLowerCase();const i=live.findIndex(l=>l.c===k);
+ if(i<0)S.wrong++;else{S.hits++;live[i].e.remove();live.splice(i,1)}show()});
+setInterval(()=>{const t=performance.now();for(const l of [...live]){const y=(t-l.t)/3200;l.e.style.top=y*380+'px';if(y>=1){S.missed++;l.e.remove();live.splice(live.indexOf(l),1);show()}}},16)})()</script></html>

@@ -1,0 +1,13 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>La suite lumineuse</title>
+<style>body{font:18px "Gill Sans",Calibri,sans-serif;background:#0f2e2e;color:#e8f5ef;text-align:center;padding-top:30px}
+table{margin:20px auto;border-spacing:10px}td{width:86px;height:86px;border-radius:14px;background:#1f5050;cursor:pointer}td.lum{background:#ffe27a;box-shadow:0 0 24px #ffe27a}
+button{font:inherit;padding:8px 24px;border-radius:6px;border:0}</style>
+<h1>La suite lumineuse</h1><p id="niv">Six niveaux à passer</p><table><tr><td><td><td><tr><td><td><td><tr><td><td><td></table><p id="msg" aria-live="polite">&nbsp;</p><button>Commencer</button>
+<script>(()=>{const td=[...document.querySelectorAll('td')],m=document.getElementById('msg'),n=document.getElementById('niv'),b=document.querySelector('button');
+const all=[4,0,8,8,2,6,1,1,5,3,7,0,4,4,2,8,6,3,1,5,5,7,2,0,3,8,1,6,6,4,7,2,5];const w=t=>new Promise(r=>setTimeout(r,t));
+const S=window.__state={level:0,won:false,errors:0,early:0,turn:false,runs:0};let seq=[],pos=0,run=0;
+async function level(k,r){S.level=k;S.turn=false;n.textContent=`Niveau ${k} sur 6`;m.textContent='Regarde bien…';let o=0;for(let i=1;i<k;i++)o+=i+2;seq=all.slice(o,o+k+2);pos=0;await w(700);
+ for(const c of seq){if(r!==run)return;td[c].classList.add('lum');await w(300);td[c].classList.remove('lum');await w(140)}await w(150);if(r!==run)return;S.turn=true;m.textContent='À toi !'}
+b.onclick=()=>{run++;S.runs++;S.won=false;S.errors=0;S.early=0;b.hidden=true;level(1,run)};
+td.forEach((e,i)=>e.onclick=()=>{if(!S.turn){S.early++;return}if(seq[pos]!==i){S.errors++;S.turn=false;m.textContent='Raté !';b.hidden=false;b.textContent='Recommencer';return}
+ if(++pos===seq.length){S.turn=false;if(S.level===6){S.won=true;m.textContent='Bravo, tu as gagné !';b.hidden=false;b.textContent='Rejouer'}else{m.textContent='Bien !';level(S.level+1,run)}}})})()</script></html>

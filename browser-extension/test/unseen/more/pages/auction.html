@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Saturday attic sale, live bidding</title>
+<style>body{font:16px/1.5 Georgia,serif;background:#f7f3ee;color:#33261d;margin:0}main{max-width:900px;margin:30px auto;display:grid;grid-template-columns:1fr 1fr;gap:18px}article{background:#fff;border:1px solid #d9cdbf;padding:18px}h2{margin:0 0 6px;font-size:20px}article p{margin:4px 0}button{font:inherit;padding:7px 20px;background:#6b2d3a;color:#fff;border:0}button:disabled{background:#bba}.top{max-width:900px;margin:24px auto 0}.led{color:#28703f}.out{color:#a33}#toast{position:fixed;right:20px;bottom:20px;background:#33261d;color:#fff;padding:10px 18px;opacity:0;transition:opacity .2s}#toast.on{opacity:1}</style>
+<div class="top"><h1>Saturday attic sale</h1><p>You are paddle 27. A lot is sold seven seconds after its last bid.</p></div><main></main><div id="toast" role="status"></div>
+<script>(()=>{const L=[{n:'Brass candlestick',v:18,by:9,step:2,max:0},{n:'Wall clock',v:28,by:14,step:2,max:200},{n:'Cuckoo clock',v:35,by:31,step:5,max:0},{n:'Brass lamp',v:42,by:5,step:3,max:71}].map(l=>({...l,mine:[],sold:false}));
+const S=window.__state={lots:L};const m=document.querySelector('main'),to=document.getElementById('toast');let tt,q=0;const D=[700,1250,480,900,1400,620];
+const arts=L.map((l,i)=>{const a=document.createElement('article');m.append(a);a.addEventListener('click',e=>{if(!e.target.closest('button')||l.sold||l.by===27)return;bid(i,27)});return a});
+const draw=i=>{const l=L[i],me=l.by===27;arts[i].innerHTML=`<h2>${l.n}</h2><p>Lot ${i+11}</p><p>Highest bid <strong>${l.v}</strong> by ${me?'<span class="led">you</span>':'paddle '+l.by}</p>${l.sold?`<p>Sold to ${me?'you':'paddle '+l.by}</p>`:`<button${me?' disabled':''}>Bid ${l.v+l.step}</button>`}`};
+const note=t=>{to.textContent=t;to.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>to.classList.remove('on'),1500)};
+function bid(i,who){const l=L[i];l.v+=l.step;l.by=who;if(who===27)l.mine.push(l.v);else note(`You were outbid on the ${l.n.toLowerCase()}`);draw(i);clearTimeout(l.end);l.end=setTimeout(()=>{l.sold=true;draw(i)},7000);
+ if(who===27&&l.v+l.step<=l.max)setTimeout(()=>{if(!l.sold)bid(i,i===1?14:5)},D[q++%6])}
+L.forEach((_,i)=>draw(i))})()</script></html>
