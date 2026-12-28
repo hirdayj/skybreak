@@ -1,9 +1,9 @@
-# Other people's work
+# Licenses
 
-Skybreak has work by other people in it. Thank you.
+The open source code and voice models that come with Skybreak.
 
 **In the app**
-- [Cloudglide](https://github.com/zqkra/cloudglide), MIT, Copyright (c) 2026 Santiago Gaviria (zqkra). The base of the app. [Full text](licenses/Cloudglide.txt).
+- [Cloudglide](https://github.com/zqkra/cloudglide), MIT, Copyright (c) 2026 Santiago Gaviria (zqkra). [Full text](licenses/Cloudglide.txt).
 - [Benson](https://github.com/kenveroworks/benson), MIT, Copyright (c) 2026 Kenvero. The browser extension and its link to the app. [Full text](licenses/Benson.txt).
 - [Freefall](https://github.com/walidboulanouar/freefall), MIT, Copyright (c) 2026 Freefall contributors. Parts of asking first, privacy, hearing and working in other Mac apps. [Full text](licenses/Freefall.txt).
 - transcribe.cpp, which runs the voice models. Its license files are inside the app.

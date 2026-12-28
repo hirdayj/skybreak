@@ -77,6 +77,4 @@ No download yet. The first version will be here, under Releases. It needs a Mac 
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>J</kbd> | Type |
 | <kbd>esc</kbd> | Stop |
 
-## Thanks
-
-Built on [Cloudglide](https://github.com/zqkra/cloudglide) by Santiago Gaviria, with the browser part from [Benson](https://github.com/kenveroworks/benson). Everyone else is in [THIRD_PARTY.md](THIRD_PARTY.md).
+[Licenses](THIRD_PARTY.md)
