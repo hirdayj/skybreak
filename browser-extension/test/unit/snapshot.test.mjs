@@ -378,3 +378,25 @@ test('inspect describes the dialog around a button, without the names of its but
   doc.activeElement = doc.body;
   assert.equal(agent.inspect({ dialog: true }).dialog.text, says.text, 'focus on nothing: the open dialog');
 });
+
+test('a paste stays in its approved document and editor', () => {
+  let first, second;
+  const { agent } = createHarness((body) => {
+    first = body.appendChild(new MockElement('textarea'));
+    second = body.appendChild(new MockElement('textarea'));
+    first.value = second.value = '';
+  });
+  first.focus();
+  const { pasteSpot, secretFocus } = agent.commands;
+  const docId = agent.docId;
+  const check = () => secretFocus({ paste: true, docId });
+  assert.throws(() => pasteSpot({ docId: 'old' }), { code: 'stale_element' });
+  const spot = pasteSpot({ docId });
+  assert.equal(check().secret, false);
+  assert.throws(() => secretFocus({ paste: true, docId: 'old' }), { code: 'stale_element' });
+  second.focus();
+  assert.throws(check, { code: 'stale_element' });
+  assert.notEqual(pasteSpot({ docId }).editor, spot.editor);
+  second.value = 'Typing while Skybreak waited';
+  assert.throws(check, { code: 'stale_element' });
+});

@@ -923,8 +923,8 @@ public actor MacOSInputController: DesktopToolExecutor {
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         proc.arguments = ["-e", "display notification \"\(escapedMsg)\" with title \"\(escapedTitle)\""]
         proc.standardInput = FileHandle.nullDevice
+        // A notification needs no reply. Keep the input controller available for the next step.
         try? proc.run()
-        proc.waitUntilExit()
     }
 
     private func pressKeyChord(key rawKey: String, modifiers rawModifiers: [String]) async throws {

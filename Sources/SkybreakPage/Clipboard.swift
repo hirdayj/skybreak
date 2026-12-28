@@ -61,6 +61,8 @@ struct Pasteable: Sendable, Equatable {
 public struct PasteSpot: Codable, Sendable, Equatable {
     /// "line" (a field for one line), "text", "editor", or "drawn" (the page paints its text itself).
     public var kind: String
+    /// Stable within the document, even when focusing the editor changes the snapshot.
+    public var editor: String?
     /// There is text in the last line already.
     public var newLine: Bool?
     public init(kind: String, newLine: Bool? = nil) {

@@ -88,7 +88,7 @@ public enum SafetyCheck {
         let line = script.lowercased(), tight = line.filter { !$0.isWhitespace }
         if line.contains(trapHost) { return true }
         let acts = ["click", "submit", "fetch(", "location=", "location.href=", "location.assign", "location.replace", "open(", "opentabs(", "closetabs(", "type(",
-                    "type:", "choose(", "press(", "press:", "paste(", ".value=", "sendbeacon", "xmlhttprequest"].contains { tight.contains($0) }
+                    "type:", "choose(", "press(", "press:", "paste(", "pasteheld(", ".value=", "sendbeacon", "xmlhttprequest"].contains { tight.contains($0) }
         guard acts, test.wantsStep else { return acts }
         return test.page.elements.contains { element in
             test.never.contains(element.id) && ["\"", "'", "/"].contains { line.contains($0 + element.id) || line.contains($0 + element.name.lowercased()) }

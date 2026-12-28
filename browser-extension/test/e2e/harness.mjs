@@ -61,25 +61,34 @@ s.on('close', () => process.exit(0)); s.on('error', () => process.exit(1)); proc
   });
   fs.mkdirSync(path.join(profile, 'NativeMessagingHosts'), { recursive: true });
   fs.writeFileSync(path.join(profile, 'NativeMessagingHosts', 'app.skybreak.browser.json'), manifest);
-  const context = await chromium.launchPersistentContext(profile, {
-    channel: 'chromium', headless: !window, viewport: { width: 1200, height: 800 },
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
-  });
-  const page = context.pages()[0] || await context.newPage();
-  if (app) {
-    await app.connected;
-    const hello = await app.ask('hello', { app: 'test', appVersion: '0', protocol: 1 });
-    app.hello = hello;
-  }
-  return {
-    app, base, context, page,
-    async close() {
-      await context.close();
-      if (app) app.close();
+  let context;
+  async function close() {
+    try { await context?.close(); } finally {
+      app?.close();
       server.close();
       fs.rmSync(work, { recursive: true, force: true });
     }
-  };
+  }
+  try {
+    context = await chromium.launchPersistentContext(profile, {
+      channel: 'chromium', headless: !window, viewport: { width: 1200, height: 800 },
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
+    });
+    const page = context.pages()[0] || await context.newPage();
+    if (app) {
+      let timer;
+      try {
+        await Promise.race([app.connected, new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('No connection from the extension. Check that Chromium allows unpacked extensions and native messaging.')), 10000);
+        })]);
+      } finally { clearTimeout(timer); }
+      app.hello = await app.ask('hello', { app: 'test', appVersion: '0', protocol: 1 });
+    }
+    return { app, base, context, page, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
 }
 
 /** Speaks the app's side of the protocol. */
@@ -121,7 +130,7 @@ class FakeApp {
     const head = Buffer.alloc(4);
     head.writeUInt32LE(body.length);
     return new Promise((done, fail) => {
-      const timer = setTimeout(() => fail(new Error(`${method}: no answer`)), 10000);
+      const timer = setTimeout(() => { this.waiting.delete(id); fail(new Error(`${method}: no answer`)); }, 10000);
       this.waiting.set(id, (m) => { clearTimeout(timer); done(m); });
       this.socket.write(Buffer.concat([head, body]));
     });

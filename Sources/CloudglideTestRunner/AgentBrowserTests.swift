@@ -5,6 +5,7 @@ import SkybreakPage
 /// The agent with the browser tools, and with an owner who talks while it works. Screen, model and browser are made up.
 var agentBrowserTests: [(String, () async throws -> Void)] { [
     ("The agent closes tabs with a script, not the mouse", testAgentUsesTheBrowser),
+    ("The agent finishes a held paste after a handoff", testAgentHeldPaste),
     ("The agent hears a change before its next step, and does nothing twice", testAgentHearsAChange),
     ("The agent does what was added, or says it couldn't", testAgentReallyDoesIt),
     ("The agent's risky step waits while the owner's words are sorted", testAgentWaitsForSorting),
@@ -15,9 +16,14 @@ var agentBrowserTests: [(String, () async throws -> Void)] { [
 private actor Tool: AgentBrowser {
     nonisolated let manual = "THE BROWSER MANUAL"
     var ran: [(script: String, said: String)] = []
+    var holding = false
+    func hold() { holding = true }
+    func hasHeldText() async -> Bool { holding }
+    func changedRequest() async { holding = false }
     var answers: [AgentBrowserAnswer]
     init(_ answers: [AgentBrowserAnswer]) { self.answers = answers }
     func run(_ script: String, said: String) async -> AgentBrowserAnswer {
+        if script == "pasteHeld()" { holding = false }
         ran.append((script, said))
         return answers.isEmpty ? AgentBrowserAnswer(.done) : answers.removeFirst()
     }
@@ -107,6 +113,19 @@ private func testAgentUsesTheBrowser() async throws {
         ModelDecision(spokenReply: "", actions: [DesktopAction(kind: .browser, text: "closeTabs([2])", reason: "Close")], needsVerification: false, done: true)
     ]), desktop)).submitInstruction("Tidy up", browser: no)
     try expect(!refused.succeeded && refused.finalReply == TurnEngine.deniedReply && refused.stepsExecuted == 2, refused.finalReply)
+}
+
+private func testAgentHeldPaste() async throws {
+    let contexts = Contexts(), tool = Tool([])
+    await tool.hold()
+    let provider = Mind(decisions: [
+        ModelDecision(spokenReply: "Done.", actions: [], needsVerification: false, done: true),
+        ModelDecision(spokenReply: "", actions: [DesktopAction(kind: .browser, text: "pasteHeld()", reason: "Paste")], needsVerification: false, done: true)
+    ], onDecideHook: { _ = await contexts.add($0) })
+    let result = await (try engine(provider, Desk())).submitInstruction("Copy the reply into my draft", browser: tool)
+    try expect(result.succeeded, result.finalReply)
+    try expectEqual(await tool.ran.map(\.script), ["pasteHeld()"])
+    try expect(await contexts.all.first?.memoryContext.contains("pasteHeld()") == true)
 }
 
 private func testAgentHearsAChange() async throws {

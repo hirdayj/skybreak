@@ -90,3 +90,13 @@ test('long lists are cut into parts, and what a page gives back stays in the scr
   const steps = vm.runInNewContext(calls[2][1], { stepping: (how) => how, find: (x) => x })({});
   assert.deepEqual([steps.from, steps.of, steps.steps(steps.items[0], 200)[0]()], [200, 450, 'Fern 200']);
 });
+
+test('a passage can be held across scripts without echoing it or sending it', () => {
+  const body = 'Review Δ\n\n' + 'Long feedback '.repeat(800);
+  const page = { text: 'Other reply\nPI\n' + body + '\nEarlier' };
+  const saved = run("hold(page().text.split('PI\\n')[1].split('\\nEarlier')[0]); switchTo(8)", { page });
+  assert.deepEqual(saved.calls, [['page'], ['hold', body], ['switchTo', 8]]);
+  assert.equal(saved.result.value, null);
+  assert.deepEqual(run('pasteHeld()').calls, [['pasteHeld']]);
+  assert.deepEqual(run('pasteHeld(); press("Enter")', { pasteHeld: 'stop' }).calls, [['pasteHeld']]);
+});

@@ -6,11 +6,16 @@ public protocol AgentBrowser: Sendable {
     var manual: String { get }
     /// `said`: the owner's own words. Only they decide what was asked for.
     func run(_ script: String, said: String) async -> AgentBrowserAnswer
+    /// Data awaiting delivery belongs to this task and must not survive a change of request.
+    func hasHeldText() async -> Bool
+    func changedRequest() async
     /// The agent went to another app by itself. The next script starts there.
     func somethingElseIsInFront() async
 }
 
 extension AgentBrowser {
+    public func hasHeldText() async -> Bool { false }
+    public func changedRequest() async {}
     public func somethingElseIsInFront() async {}
 }
 

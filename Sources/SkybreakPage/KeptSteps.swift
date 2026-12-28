@@ -187,7 +187,7 @@ public final class KeptSteps: @unchecked Sendable {
     /// The same script does the same job the next time. One with the number of a tab or a control in it doesn't, one that goes
     /// on with an earlier one doesn't, and what it says itself was true then.
     static func isGeneral(_ script: String, said: [String]) -> Bool {
-        guard script.count <= 4_000, script.range(of: #"\b(?:say|goOn|kept)\s*\("#, options: .regularExpression) == nil, script.range(of: #"\be\d+\b"#, options: .regularExpression) == nil else { return false }
+        guard script.count <= 4_000, script.range(of: #"\b(?:say|goOn|kept|hold|pasteHeld)\s*\("#, options: .regularExpression) == nil, script.range(of: #"\be\d+\b"#, options: .regularExpression) == nil else { return false }
         let rest = script.replacingOccurrences(of: #"\b(?:seconds|times|most)\s*:\s*\d+|\[\d\]"#, with: " ", options: .regularExpression)
         return PageRisk.words(rest).allSatisfy { Int($0) == nil || said.contains($0) }
     }

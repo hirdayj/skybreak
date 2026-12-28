@@ -129,6 +129,8 @@ public enum ScriptTools {
           }
           return { done, left, taken };
         },
+        hold: (text) => { call('hold', words(text)); },
+        pasteHeld: () => { call('pasteHeld'); },
         paste: (x) => { call('paste', table(x)); },
         clipboard: (x) => { call('clipboard', table(x)); },
         copyAll: () => call('copyAll'),
@@ -218,6 +220,7 @@ public enum ScriptTools {
     the page, like look: it gives back a thing to click, {into: field("Name"), type: item[0]}, {open: address}, {take: value} to bring something back, \
     null while it isn't there yet, true to go on, "skip" to leave this one out. When several have the same words, the list is their numbers. \
     Get everything on the page first, for example with watch(() => find("More") || {done: true}). Gives back {done, left, taken}
+    hold(text)          keeps exactly this text for later scripts in this request, without changing the clipboard. pasteHeld() pastes it once into the destination editor
     paste(rows or "text")   all at once, where the cursor is, or in the biggest editor of the page in front. Use it for anything long, never type. \
     It asks once and checks what arrived. clipboard(rows)   puts it on the clipboard for the person
     copyAll()           the whole text of a page that draws itself, such as a spreadsheet, tabs between the cells
@@ -252,6 +255,8 @@ public struct ScriptBrowser: AgentBrowser {
         """
     }
 
+    public func hasHeldText() async -> Bool { await hands.progress.held != nil }
+    public func changedRequest() async { await hands.changedRequest() }
     public func somethingElseIsInFront() async { await hands.startOver() }
 
     public func run(_ script: String, said: String) async -> AgentBrowserAnswer {

@@ -31,7 +31,8 @@ test('a hidden place is covered at any size of picture', () => {
   assert.deepEqual(onPicture([110, 60, 10, 10], { left: 100, top: 50, width: 500 }, 1000), [17, 17, 26, 26]);
 });
 
-test('pieces of a file are checked, and only one file is kept', () => {
+test('pieces of a file are checked, and only one file is kept', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const more = new More({});
   const part = (params) => more.filePart({ file: 'made-up-file', part: 0, of: 2, data: 'AAAA', ...params });
   assert.deepEqual(part({}), { have: 1 });
@@ -39,4 +40,6 @@ test('pieces of a file are checked, and only one file is kept', () => {
   for (const no of [{ file: 'x' }, { file: '../../made-up' }, { data: 7 }, { data: 'A'.repeat(900001) }, { of: 0 }, { of: 3 }]) assert.throws(() => part(no), { code: 'bad_request' }, JSON.stringify(no));
   assert.deepEqual(part({ file: 'another-file' }), { have: 1 });
   assert.deepEqual(part({ part: 1 }), { have: 1 }, 'the first file is gone');
+  t.mock.timers.tick(60000);
+  assert.deepEqual(part({}), { have: 1 }, 'an abandoned upload expires');
 });

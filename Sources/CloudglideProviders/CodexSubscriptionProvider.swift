@@ -1,5 +1,4 @@
 import Foundation
-import Darwin
 import os
 import CloudglideCore
 
@@ -64,11 +63,10 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
     }
 
     private struct ProcessControlState: @unchecked Sendable {
-        var process: Process?
-        var pid: pid_t = 0
+        var launched = false
         var cancelled: Bool = false
         var timedOut: Bool = false
-        var abortedForToolUse: Bool = false
+        var incomplete = false
         var finished: Bool = false
         var continuation: CheckedContinuation<ProcessRunResult, Error>?
     }
@@ -452,6 +450,7 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
         let inPipe: Pipe?
         if stdinData != nil {
             let pipe = Pipe()
+            try CancellableProcess.prepareInput(pipe)
             proc.standardInput = pipe
             inPipe = pipe
         } else {
@@ -479,7 +478,6 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
                         return true
                     }
                     state.continuation = continuation
-                    state.process = proc
                     return false
                 }
                 if alreadyCancelled {
@@ -516,42 +514,26 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
                         return
                     }
 
-                    let pid = proc.processIdentifier
                     let cancelledDuringLaunch = stateLock.withLock { state -> Bool in
-                        state.pid = pid
+                        state.launched = true
                         return state.cancelled
                     }
-                    if cancelledDuringLaunch {
-                        Self.terminateProcess(proc, pid: pid, stateLock: stateLock)
-                    }
+                    if cancelledDuringLaunch { ProviderPipe.stop(proc) }
 
                     let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
                     timer.schedule(deadline: .now() + timeoutSeconds)
                     timer.setEventHandler {
-                        let target: (Process, pid_t)? = stateLock.withLock { state in
-                            guard !state.finished else { return nil }
-                            state.timedOut = true
-                            guard let p = state.process else { return nil }
-                            return (p, state.pid)
-                        }
-                        if let (p, pID) = target {
-                            Self.terminateProcess(p, pid: pID, stateLock: stateLock)
-                        }
+                        guard proc.isRunning else { return }
+                        stateLock.withLock { $0.timedOut = true }
+                        ProviderPipe.stop(proc)
                     }
                     timer.resume()
 
                     let ioGroup = DispatchGroup()
-
                     // Read stdout incrementally so disallowed tool events abort the subprocess immediately.
-                    ioGroup.enter()
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        defer {
-                            try? outPipe.fileHandleForReading.close()
-                            ioGroup.leave()
-                        }
-                        let handle = outPipe.fileHandleForReading
+                    DispatchQueue.global(qos: .userInitiated).async(group: ioGroup) {
                         var lineBuffer = Data()
-                        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
+                        let read = ProviderPipe.drain(outPipe, from: proc) { chunk in
                             buffers.appendStdout(chunk)
                             if parseJSONLStream {
                                 lineBuffer.append(chunk)
@@ -560,45 +542,28 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
                                     lineBuffer.removeSubrange(lineBuffer.startIndex...nl)
                                     if let line = String(data: lineData, encoding: .utf8),
                                        buffers.inspectJSONLLine(line) {
-                                        let target: (Process, pid_t)? = stateLock.withLock { state in
-                                            guard !state.finished else { return nil }
-                                            state.abortedForToolUse = true
-                                            guard let p = state.process else { return nil }
-                                            return (p, state.pid)
-                                        }
-                                        if let (p, pID) = target {
-                                            Self.terminateProcess(p, pid: pID, stateLock: stateLock)
-                                        }
+                                        ProviderPipe.stop(proc)
                                     }
                                 }
                             }
                         }
+                        if !read { stateLock.withLock { $0.incomplete = true } }
                         if parseJSONLStream, !lineBuffer.isEmpty,
                            let trailingLine = String(data: lineBuffer, encoding: .utf8) {
                             _ = buffers.inspectJSONLLine(trailingLine)
                         }
                     }
 
-                    // Read stderr concurrently to avoid pipe deadlocks.
-                    ioGroup.enter()
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        defer {
-                            try? errPipe.fileHandleForReading.close()
-                            ioGroup.leave()
-                        }
-                        let handle = errPipe.fileHandleForReading
-                        while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
-                            buffers.appendStderr(chunk)
-                        }
+                    DispatchQueue.global(qos: .userInitiated).async(group: ioGroup) {
+                        let read = ProviderPipe.drain(errPipe, from: proc) { buffers.appendStderr($0) }
+                        if !read { stateLock.withLock { $0.incomplete = true } }
                     }
-
-                    // Write prompt to stdin asynchronously with SIGPIPE disabled on the write descriptor.
                     if let stdinData, let inPipe {
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            let writer = inPipe.fileHandleForWriting
-                            defer { try? writer.close() }
-                            _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-                            try? writer.write(contentsOf: stdinData)
+                        DispatchQueue.global(qos: .userInitiated).async(group: ioGroup) {
+                            if !ProviderPipe.write(stdinData, to: inPipe, process: proc) {
+                                stateLock.withLock { $0.incomplete = true }
+                                ProviderPipe.stop(proc)
+                            }
                         }
                     }
 
@@ -616,6 +581,10 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
                         return
                     }
 
+                    if !wasTimedOut, stateLock.withLock({ $0.incomplete }) {
+                        resumeOnce(.failure(ProviderError.processFailed(-1, "Provider input or output did not finish.")))
+                        return
+                    }
                     let snap = buffers.snapshot()
                     resumeOnce(.success(ProcessRunResult(
                         exitCode: proc.terminationStatus,
@@ -628,31 +597,11 @@ public final class CodexSubscriptionProvider: ModelProvider, Sendable {
                 }
             }
         } onCancel: {
-            let target: (Process, pid_t)? = stateLock.withLock { state in
+            let launched = stateLock.withLock { state -> Bool in
                 state.cancelled = true
-                guard !state.finished, let p = state.process else { return nil }
-                return (p, state.pid)
+                return state.launched && !state.finished
             }
-            if let (p, pID) = target {
-                Self.terminateProcess(p, pid: pID, stateLock: stateLock)
-            }
-        }
-    }
-
-    private static func terminateProcess(
-        _ proc: Process,
-        pid: pid_t,
-        stateLock: OSAllocatedUnfairLock<ProcessControlState>
-    ) {
-        if proc.isRunning {
-            proc.terminate()
-        }
-        guard pid > 0 else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) {
-            let stillActive = stateLock.withLock { !$0.finished }
-            if stillActive && proc.isRunning {
-                _ = Darwin.kill(pid, SIGKILL)
-            }
+            if launched { ProviderPipe.stop(proc) }
         }
     }
 

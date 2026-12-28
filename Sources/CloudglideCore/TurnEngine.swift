@@ -524,6 +524,7 @@ public actor TurnEngine {
         var closeUps = 0
         /// It said it was done right after a click that changed nothing, and was told so.
         var refusedDone = false
+        var remindedOfPaste = false
         var consecutiveEmptySteps = 0
         var consecutiveDuplicateSteps = 0
         var totalDuplicateSteps = 0
@@ -593,6 +594,8 @@ public actor TurnEngine {
             if isCancelled(epoch: epoch) { return cancelled() }
 
             if let news = inbox?.take(), !news.isEmpty {
+                if news.contains(where: \.changesRequest) { await browser?.changedRequest() }
+                remindedOfPaste = false
                 request.take(news)
                 instruction = request.text
                 for item in news { try? await memory.appendHistory(taskID: taskRecord.id, role: "user", text: item.said) }
@@ -633,7 +636,9 @@ public actor TurnEngine {
             let persistentMemoryContext = (try? await memory.renderContextBlock(forTaskID: taskRecord.id, queryHint: instruction)) ?? ""
             let changed = Self.newWordsNote(fresh: request.fresh, owed: inbox?.owed, saidDone: askedAgain)
             request.seen()
-            let memoryContext = [persistentMemoryContext, alreadyDone, step == 0 ? firstLook : nil, browser?.manual, changed, Spoken.answerLine(Spoken.speaking())]
+            let awaitingPaste = await browser?.hasHeldText() == true
+            let transfer = awaitingPaste ? "Text is held for this request. Check the destination and use a browser action with pasteHeld(). Leave it unsent unless asked to send." : nil
+            let memoryContext = [persistentMemoryContext, alreadyDone, step == 0 ? firstLook : nil, browser?.manual, transfer, changed, Spoken.answerLine(Spoken.speaking())]
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
 
             let context = TurnContext(
@@ -744,6 +749,16 @@ public actor TurnEngine {
                 stepWasWaiting = true
                 // Each look costs a picture. After a minute of waiting, fewer are enough.
                 if waitingMs > Self.slowWaitAfterMs { await rest(ms: Int(min(Self.slowWaitMs, remainingWaitMs / 2)), epoch: epoch, inbox: inbox) }
+            }
+
+            // A browser task can reach the screen with text still held. Don't announce success until it is delivered.
+            if awaitingPaste, decision.done, plannedActions.isEmpty, !decision.needsVerification,
+               !TurnTaking.isQuestion(decision.spokenReply), !EndOfJob.givesUp(decision.spokenReply), !EndOfJob.foundNothing(decision.spokenReply) {
+                if remindedOfPaste { return await unfinished("I kept the text but couldn't paste it.") }
+                remindedOfPaste = true
+                allOutcomes.append(ActionOutcome(actionID: UUID().uuidString, kind: .finish, succeeded: false,
+                    detail: "The text is still held. Use pasteHeld() in the destination editor or explain what is missing.", durationMs: 0))
+                continue
             }
 
             // "Done", without a step for what the owner just said. Asked once more, before a word of it is shown or spoken.
@@ -1049,7 +1064,8 @@ public actor TurnEngine {
                     executedAnyStepAction = true
                     book.didAgain(fingerprint, on: lookSnapshot)
                     // What it found, or a problem, is for the agent to look at first. So is the page after a change.
-                    if answer.end != .done || !answer.found.isEmpty || decision.actions.dropFirst(actionIndex + 1).contains(where: { $0.kind != .finish }) {
+                    let stillHeld = await browser?.hasHeldText() == true
+                    if stillHeld || answer.end != .done || !answer.found.isEmpty || decision.actions.dropFirst(actionIndex + 1).contains(where: { $0.kind != .finish }) {
                         needsReplanAfterAction = true
                         break
                     }
@@ -1433,6 +1449,7 @@ public actor TurnEngine {
 
             let stepCompletedCleanly = !needsReobserveDueToStale && !needsReplanAfterAction
             if decision.done && !decision.needsVerification && stepCompletedCleanly && !waitBudgetSpentInStep {
+                if awaitingPaste, await browser?.hasHeldText() == true { continue }
                 if changedNothing, !refusedDone, budgetedSteps + 1 < config.maxStepsPerTurn {
                     refusedDone = true
                     allOutcomes.append(ActionOutcome(

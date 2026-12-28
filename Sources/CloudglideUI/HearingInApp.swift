@@ -169,7 +169,7 @@ extension CloudglideViewModel {
             guard let self else { return }
             let look = await web.look()
             guard !Task.isCancelled, !working, look.canRead, LaneRouter.route(request, in: look.context).lane == .page,
-                  let lane = pageLane(look, model: nil, token: generation, timer: nil),
+                  let lane = pageLane(look, token: generation, timer: nil),
                   let ahead = await lane.ahead(request, talk: talk, id: id, unclear: false, pointed: pointed), !Task.isCancelled else { return }
             hearing.page = ahead.page
             hearing.earlyStarts += 1

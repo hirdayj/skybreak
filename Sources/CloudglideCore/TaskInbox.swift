@@ -11,6 +11,10 @@ public final class TaskInbox: @unchecked Sendable {
             case add(String)
         }
         public let kind: Kind
+        public var changesRequest: Bool {
+            if case .change = kind { return true }
+            return false
+        }
         /// The owner's own words. Only these count when a step is judged.
         public let said: String
         /// The request as it was, in case the task ends before anybody reads this.

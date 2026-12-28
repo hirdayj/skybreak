@@ -14,30 +14,16 @@ extension CloudglideViewModel {
         case deep(QuickPromptBuilder.HandOver)
     }
 
-    func pageLane(_ look: WebPages.Look, model: (any QuickModel)?, rounds: Int? = nil, token: Int, timer: RequestTimer?) -> PageLane? {
+    func pageLane(_ look: WebPages.Look, token: Int, timer: RequestTimer?) -> PageLane? {
         guard let page = look.pages else { return nil }
-        var limits = PageLaneLimits()
-        if let rounds { limits.rounds = rounds; limits.failures = 4 }
         return PageLane(
-            browser: page, model: model, limits: limits, timer: timer, inbox: inbox ?? TaskInbox(), closed: web.closed, runner: web.runner, chores: web.chores, clipboard: web.clipboard, kept: web.kept, undo: web.undo,
+            browser: page, model: nil, timer: timer, inbox: inbox ?? TaskInbox(), closed: web.closed, runner: web.runner, chores: web.chores, clipboard: web.clipboard, kept: web.kept, undo: web.undo,
             notes: { [weak self] names in await self?.notes(at: names) ?? [] },
             trouble: { [weak self] trouble, model in await self?.hadTrouble(trouble, model: model) },
             asksFirst: { [weak self] in await self?.asksBeforePageSteps ?? true },
             ask: { [weak self] pending in await self?.askAboutPage(pending, token: token) ?? false },
             show: { [weak self] label in await self?.showPageStep(label, token: token) },
             reads: { [weak self] label in await self?.showReading(label, token: token) })
-    }
-
-    /// The connected browser for the agent, with the same rules and the same Allow card. Nil without one.
-    func agentBrowser(token: Int, timer: RequestTimer) async -> (any AgentBrowser)? {
-        let look = await web.look()
-        guard let page = look.pages else { return nil }
-        return ScriptBrowser(BrowserHands(
-            browser: page, said: ownWords, timer: timer, closed: web.closed, inbox: inbox, runner: web.runner, chores: web.chores, clipboard: web.clipboard, undo: web.undo,
-            asksFirst: { [weak self] in await self?.asksBeforePageSteps ?? true },
-            ask: { [weak self] pending in await self?.askAboutPage(pending, token: token) ?? false },
-            show: { [weak self] label in await self?.showPageStep(label, token: token) },
-            reads: { [weak self] label in await self?.showReading(label, token: token) }), apps: look.apps != nil)
     }
 
     private var asksBeforePageSteps: Bool { !actsWithoutAsking }
@@ -102,7 +88,7 @@ extension CloudglideViewModel {
         if let query = webSearch(text), ownWords == text || webSearch(ownWords) == query,
            let over = await searchWeb(query, text, token: token, timer: timer) { return over }
         // What the last request changed goes back. When it changed nothing here, "undo" is the app's own.
-        if UndoBook.isAsked(text), ownWords == text, let lane = pageLane(look, model: nil, token: token, timer: timer), let result = await lane.undoLast() {
+        if UndoBook.isAsked(text), ownWords == text, let lane = pageLane(look, token: token, timer: timer), let result = await lane.undoLast() {
             if stopped() { return true }
             _ = await finish(result, of: text, token: token, timer: timer)
             return true
@@ -123,7 +109,7 @@ extension CloudglideViewModel {
         }
         // "Click Next" in the window of an app is as exact as on a page.
         let inApp = look.page == nil && look.apps != nil && PageCommand.parse(text)?.isClick == true
-        if tabs || inApp || (look.page != nil && !keys && (address != nil || clicks || PageCommand.parse(text) != nil)), let lane = pageLane(look, model: nil, token: token, timer: timer) {
+        if tabs || inApp || (look.page != nil && !keys && (address != nil || clicks || PageCommand.parse(text) != nil)), let lane = pageLane(look, token: token, timer: timer) {
             let result = await lane.runExact(text, said: ownWords, pointed: pointed)
             if stopped() { return true }
             if let result {
@@ -370,11 +356,11 @@ extension CloudglideViewModel {
 
     /// One short request on the page in front, with the quick model. No screenshot.
     /// `model`: the deeper one, for a big job.
-    func runPage(_ text: String, _ look: WebPages.Look, model: (any QuickModel)? = nil, done: [String] = [], unclear: Bool = false, token: Int, timer: RequestTimer) async -> PageOutcome {
+    func runPage(_ text: String, _ look: WebPages.Look, job: PageLane?, model: (any QuickModel)? = nil, done: [String] = [], unclear: Bool = false, token: Int, timer: RequestTimer) async -> PageOutcome {
         // The quick one may have been asked already, at the first pause.
         var quick = model
         if quick == nil, let own = web.quickModel() { quick = ModelWithEarlyAnswer(own, hearing.early) }
-        guard let quick, let lane = pageLane(look, model: quick, rounds: model == nil ? nil : 30, token: token, timer: timer) else {
+        guard let quick, let lane = job?.using(quick, deeper: model != nil) else {
             return .deep(QuickPromptBuilder.HandOver())
         }
         state = .thinking(label: look.page == nil && look.apps != nil ? "Reading the window" : "Reading the page")

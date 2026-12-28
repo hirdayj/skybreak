@@ -17,6 +17,7 @@ public struct QuickLook: Sendable, Equatable {
     public var pointed: String?
     /// What the owner told it to keep in mind here.
     public var notes: [String] = []
+    var progress = ""
     public var page: PageSnapshot
     public var tabs: [PageTab]
     /// Every step of this request so far, and what it did.
@@ -96,6 +97,7 @@ extension QuickPromptBuilder {
         out += changes(from: last.page, to: look.page, tabs: look.tabs) ?? "This is a whole page. It replaces every page before it, and their ids are gone.\n" + describe(look.page, tabs: look.tabs)
         out += signedIn(look.page, look.request) + "\nPAGE END\n\nThe newest request, from the person: \(look.request)\n" + mine(look.page, look.request)
         if sameRequest { out += "Go on with what is left of it, and don't repeat what is done. " + (steps.isEmpty ? "\n" : checkDone(look.page, look.request) + "\n") }
+        out += look.progress
         out += reminder(look.owed, saidDone: look.saidDone)
         out += pointed(look.pointed)
         if look.unclear { out += maybeSaidToSomebodyElse }

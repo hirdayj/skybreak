@@ -8,7 +8,7 @@ public enum Chore {
     public static func sounds(_ request: String) -> Bool {
         let words = PageRisk.words(request)
         let line = " " + words.joined(separator: " ") + " "
-        if signs.contains(where: { line.contains(" " + $0 + " ") }) { return true }
+        if transfersText(words) || signs.contains(where: { line.contains(" " + $0 + " ") }) { return true }
         // "Copy the table into my notes", "put these names in the form": something is carried from one place to another.
         return words.contains(where: carries.contains) && places.contains { line.contains(" " + $0 + " ") }
     }
@@ -18,7 +18,7 @@ public enum Chore {
         let words = PageRisk.words(request)
         let line = " " + words.joined(separator: " ") + " "
         func has(_ list: [String]) -> Bool { list.contains { line.contains(" " + $0 + " ") } }
-        if has(reacts) || has(plays) && has(games) { return true }
+        if transfersText(words) || has(reacts) || has(plays) && has(games) { return true }
         // A question about the page in front is one look, whatever it asks for.
         if asks.contains(words.first ?? "") { return false }
         // A whole lot of things, and something to do with each. "Show all the mugs" is one click.

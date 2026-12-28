@@ -2006,7 +2006,7 @@ public final class CloudglideViewModel: ObservableObject {
             let command = OpenRequest.visit(text).flatMap { web.places.knowsWhole($0.name) ? $0.line : nil } ?? text
             var route = LaneRouter.route(command, in: look.context, triedInstant: afterUnfinished)
             // Results of a site whose search is known: one step, also from another app.
-            if !afterUnfinished, web.results(for: command) != nil { route = Route(.instant, .exactCommand) }
+            if !afterUnfinished, !Chore.isMultiStep(text), web.results(for: command) != nil { route = Route(.instant, .exactCommand) }
             timer.route(route)
             // Costs no time. On a page the quick model gets it as always, and may say that it wasn't meant.
             let unclear = mayNotBeForMe && MeantForMe.judge(text, exact: route.lane == .instant, answering: answering, inCall: hearing.inCall) == .unclear && !saysAgain(text)
@@ -2020,7 +2020,7 @@ public final class CloudglideViewModel: ObservableObject {
             // Zero-latency native keyboard fast-path (Cmd+F find-in-page & reliable OS shortcuts).
             // Executes locally with AX verification and zero LLM tokens; falls through seamlessly
             // to the visual model whenever a shortcut is not applicable or unverifiable.
-            if permissions.accessibility, !afterUnfinished,
+            if permissions.accessibility, !afterUnfinished, !Chore.isMultiStep(text),
                let parsedDirect = DesktopRequest.parse(text) {
                 switch parsedDirect {
                 case .findInPage, .shortcut:
@@ -2080,20 +2080,25 @@ public final class CloudglideViewModel: ObservableObject {
             }
             timer.route(route, model: route.lane == .page ? web.quickModel()?.name ?? "" : selectedModel)
             var handOver = QuickPromptBuilder.HandOver()
+            let job = pageLane(look, token: token, timer: timer)
+            let agentsBrowser = job?.agentBrowser(apps: look.apps != nil)
             // A big job on pages that can be read needs a deeper model, not a picture.
             let thinker = route.lane == .deep && [.bigTask, .tooLong].contains(route.reason) && look.canRead ? web.thinker(selectedModel) : nil
             if let thinker { timer.route(Route(.page, route.reason), model: thinker.name) }
             // Without a deeper model that reads pages, the quick one is still better at it than a picture.
             let long = route.reason == .bigTask && look.canRead && Chore.isLong(text)
             if route.lane == .page || thinker != nil || long {
-                guard case .deep(var found) = await runPage(text, look, model: thinker, unclear: unclear, token: token, timer: timer) else { return }
+                guard case .deep(var found) = await runPage(text, look, job: job, model: thinker, unclear: unclear, token: token, timer: timer) else { return }
                 // Too hard for the quick model, or no answer from it, is no reason for a picture. The page can still be read, so the
                 // deeper one gets a go at it first.
                 if thinker == nil, let reason = found.reason, [.quickModelFailed, .tooHard, .twoFailures].contains(reason),
                    let deeper = web.thinker(selectedModel), deeper.name != web.quickModel()?.name {
                     timer.route(Route(.page, reason), model: deeper.name)
                     let steps = found.steps
-                    guard case .deep(let more) = await runPage(text, look, model: deeper, done: steps, token: token, timer: timer) else { return }
+                    // The conversation already includes incoming corrections. Do not apply additions twice.
+                    if news.take().contains(where: \.changesRequest) { await agentsBrowser?.changedRequest() }
+                    guard token == generation, !Task.isCancelled else { return }
+                    guard case .deep(let more) = await runPage(conversation.request(of: talk) ?? text, look, job: job, model: deeper, done: steps, token: token, timer: timer) else { return }
                     found = more
                     found.steps = steps + more.steps
                     if !steps.isEmpty { found.done = QuickPromptBuilder.handOver(steps: found.steps, page: nil).done }
@@ -2120,10 +2125,10 @@ public final class CloudglideViewModel: ObservableObject {
             // The page was read, and only what it paints is missing. So that is all the picture shows.
             pictureOfPageOnly = look.page != nil && (handOver.reason ?? route.reason) == .needsPicture
             await screenService.selectDisplay(Self.pointerDisplayID)
-            let agentsBrowser = await agentBrowser(token: token, timer: timer)
             guard token == generation, !Task.isCancelled else { return }
             // Everything said until now is in the request already. The agent still owes a step for it, see TaskInbox.
-            _ = news.take()
+            if news.take().contains(where: \.changesRequest) { await agentsBrowser?.changedRequest() }
+            guard token == generation, !Task.isCancelled else { return }
             let whole = conversation.request(of: talk) ?? text
             appendActivity(role: "user", text: whole)
             activeEngineTurnGeneration = token

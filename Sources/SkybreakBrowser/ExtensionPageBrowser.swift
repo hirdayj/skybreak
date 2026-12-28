@@ -339,9 +339,14 @@ public actor ExtensionPageBrowser: PageBrowser {
             }
         }
     }
-    public func pasteSpot(on page: PageSnapshot) async throws -> PasteSpot { try await clip(.pasteSpot, onTab(page), as: PasteSpot.self, timeout: 5) }
+    public func pasteSpot(on page: PageSnapshot) async throws -> PasteSpot {
+        var params = onTab(page)
+        params.docId = page.docID
+        return try await clip(.pasteSpot, params, as: PasteSpot.self, timeout: 5)
+    }
     public func paste(ends: [String], on page: PageSnapshot) async throws -> Pasted {
         var params = onTab(page)
+        params.docId = page.docID
         params.ends = ends
         return try await clip(.paste, params, as: Pasted.self, timeout: 24)
     }

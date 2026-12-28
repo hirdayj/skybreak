@@ -1054,7 +1054,11 @@ private func testCodexChanges() async throws {
                 continue
             out({"method": "item/agentMessage/delta", "params": {**here, "delta": "click e3\\n"}})
             out({"method": "error", "params": {**here, "willRetry": True, "error": {"message": "Reconnecting"}}})
-            if params["input"][0]["text"] == "tool": out({"method": "item/started", "params": {**here, "item": {"type": "mcpToolCall"}}})
+            if params["input"][0]["text"] == "tool":
+                # Make sure the turn ID is known before it is interrupted. The next thread reuses it.
+                import time
+                time.sleep(0.05)
+                out({"method": "item/started", "params": {**here, "item": {"type": "mcpToolCall"}}})
             out({"method": "item/agentMessage/delta", "params": {**here, "delta": "done"}})
             out({"method": "turn/completed", "params": {"threadId": "t", "turn": {"id": "u", "status": "completed"}}})
     """
@@ -1273,6 +1277,7 @@ private func testRealBrowser(_ base: String) async throws {
     }
     try await realTabs(browser, base)
     try await realWatch(browser, base)
+    try await realTransfer(browser, base)
     try await realCollect(browser, base)
     print("  Real browser, 10 rounds: read a page \(middle(reads)), click \(middle(acts)), type and search \(middle(whole))")
 }
@@ -1339,6 +1344,32 @@ private func realWatch(_ browser: ExtensionPageBrowser, _ base: String) async th
     _ = try await browser.read(textChars: 100)
     _ = try await browser.closeTabs(new)
     print("  Real watch, reaction test: \(line)")
+}
+
+/// Two sites, a new script for each look and an early "done". Only the middle reply belongs in the draft.
+private func realTransfer(_ browser: ExtensionPageBrowser, _ base: String) async throws {
+    let clipboard = MacClipboard(), asked = Counted()
+    let elsewhere = base.replacingOccurrences(of: "127.0.0.1", with: "localhost")
+    let draft = try await browser.openTabs([ClosedTab(id: -1, url: elsewhere + "/transfer-draft.html", title: "")], front: false)
+    let mail = try await browser.openTabs([ClosedTab(id: -1, url: base + "/feedback.html", title: "")], front: true)
+    guard let tab = draft.first else { throw TestFailure(message: "no draft tab") }
+    await browser.settle()
+    await clipboard.leave(text: "the original clipboard", html: nil)
+    let model = Listener([
+        "run hold(inPage(() => document.querySelector('#feedback').innerText))\ntab \(tab)\ndone\n",
+        "run pasteHeld()\ndone\n"
+    ])
+    let job = PageLane(browser: browser, model: model, runner: JavaScriptRunner(), clipboard: clipboard, ask: { await asked.yes($0) })
+    let result = await job.run("Copy the manuscript feedback from my PI into the draft tab")
+    guard case .worked = result else { throw TestFailure(message: "\(result)") }
+    let page = try await browser.read(textChars: 0)
+    try expectEqual(page.title, "Draft")
+    let exact = "document.querySelector('textarea').value === 'Define Δ in figure 2.\\nExplain the control group.'"
+    try expectEqual(try await browser.evaluate(exact, on: page, readOnly: true).value, "true")
+    try expectEqual(await asked.questions.count, 1)
+    try expectEqual(await clipboard.text(), "the original clipboard")
+    _ = try await browser.closeTabs(mail + draft)
+    print("  Real transfer: one message, one approval, exact draft, clipboard restored")
 }
 
 /// A table of 30 pages goes into another tab, on another address, with the Mac's real clipboard. Then once more, with a stop in the middle.

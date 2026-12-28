@@ -623,51 +623,43 @@ public enum CancellableProcess {
                     do {
                         if cancelled.withLock({ $0 }) { throw CancellationError() }
                         try proc.run()
-                        if cancelled.withLock({ $0 }), proc.isRunning { proc.terminate() }
+                        if cancelled.withLock({ $0 }) { ProviderPipe.stop(proc) }
                         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
                         timer.schedule(deadline: .now() + timeoutSeconds)
+                        let timedOut = OSAllocatedUnfairLock(initialState: false)
                         timer.setEventHandler {
-                            if proc.isRunning {
-                                proc.terminate()
-                            }
+                            guard proc.isRunning else { return }
+                            timedOut.withLock { $0 = true }
+                            ProviderPipe.stop(proc)
                         }
                         timer.resume()
 
                         let group = DispatchGroup()
-                        nonisolated(unsafe) var outData = Data()
-                        nonisolated(unsafe) var errData = Data()
-
-                        group.enter()
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                            group.leave()
-                        }
-                        group.enter()
-                        DispatchQueue.global(qos: .userInitiated).async {
-                            errData = errPipe.fileHandleForReading.readDataToEndOfFile()
-                            group.leave()
-                        }
-
-                        var writeFailed = false
-                        if let stdinData {
-                            defer { try? inPipe.fileHandleForWriting.close() }
-                            do { try inPipe.fileHandleForWriting.write(contentsOf: stdinData) }
-                            catch {
-                                writeFailed = true
-                                if proc.isRunning { proc.terminate() }
+                        let stdout = OSAllocatedUnfairLock(initialState: Data())
+                        let stderr = OSAllocatedUnfairLock(initialState: Data())
+                        let incomplete = OSAllocatedUnfairLock(initialState: false)
+                        for (pipe, output) in [(outPipe, stdout), (errPipe, stderr)] {
+                            DispatchQueue.global(qos: .userInitiated).async(group: group) {
+                                let read = ProviderPipe.drain(pipe, from: proc) { chunk in
+                                    output.withLock { $0.append(chunk) }
+                                }
+                                if !read { incomplete.withLock { $0 = true } }
                             }
                         }
-
+                        let written = stdinData.map { ProviderPipe.write($0, to: inPipe, process: proc) } ?? true
+                        if !written { ProviderPipe.stop(proc) }
                         proc.waitUntilExit()
                         timer.cancel()
                         group.wait()
 
                         if cancelled.withLock({ $0 }) { throw CancellationError() }
-                        if writeFailed { throw ProviderError.processFailed(-1, "Provider closed its input.") }
+                        if timedOut.withLock({ $0 }) { throw ProviderError.processFailed(-1, "Provider timed out.") }
+                        if !written { throw ProviderError.processFailed(-1, "Provider closed its input.") }
+                        if incomplete.withLock({ $0 }) { throw ProviderError.processFailed(-1, "Provider output did not finish.") }
                         continuation.resume(returning: Output(
                             exitCode: proc.terminationStatus,
-                            stdout: String(data: outData, encoding: .utf8) ?? "",
-                            stderr: String(data: errData, encoding: .utf8) ?? ""
+                            stdout: String(data: stdout.withLock { $0 }, encoding: .utf8) ?? "",
+                            stderr: String(data: stderr.withLock { $0 }, encoding: .utf8) ?? ""
                         ))
                     } catch {
                         continuation.resume(throwing: error)
@@ -676,7 +668,7 @@ public enum CancellableProcess {
             }
         } onCancel: {
             cancelled.withLock { $0 = true }
-            if proc.isRunning { proc.terminate() }
+            ProviderPipe.stop(proc)
         }
         try Task.checkCancellation()
         return output

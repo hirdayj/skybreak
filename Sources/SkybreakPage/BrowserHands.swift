@@ -98,6 +98,9 @@ public actor BrowserHands {
     var puttingBack = false
     /// What was pasted for this request, and on which page.
     var pasted: Set<String> = []
+    var progress = TaskProgress()
+
+    func changedRequest() { progress = TaskProgress() }
 
     public init(
         browser: any PageBrowser, said: String, risk: PageRisk = PageRisk(), limits: PageLaneLimits = PageLaneLimits(), timer: RequestTimer? = nil,
@@ -180,7 +183,8 @@ public actor BrowserHands {
 
     public func take(_ step: PageAction, on page: PageSnapshot, allowed: Bool = false) async -> Taken {
         let taken = await go(step, on: page, allowed: allowed)
-        if case .did = taken {
+        if case .did(let effect, _) = taken {
+            if effect.changed != false { progress.record(step, on: page) }
             if case .inApp(.go(let name)) = step { inbox?.worked(in: name) } else if !page.docID.isEmpty { inbox?.worked(in: page.place) }
         }
         if let undo, !puttingBack, case .did(let effect, let label) = taken, effect.changed != false, let change = change(by: step, on: page, effect) {
@@ -626,6 +630,8 @@ public actor BrowserHands {
         // These are about a script, not part of one.
         if name == "goOn" { return await goOn() }
         if name == "kept" { return lastRows() }
+        // A held passage belongs to this job only. Never put the call in a resumable script's log.
+        if name == "hold" || name == "pasteHeld" { return await perform(name, input) }
         if let before = fromBefore(name, input) { return before }
         if Self.long.contains(name), chore?.calls.contains(where: { Self.long.contains($0.name) }) == false { chores.start() }
         let answer = await perform(name, input)
@@ -679,10 +685,10 @@ public actor BrowserHands {
             do {
                 let page: PageSnapshot
                 if let tab = number(0) {
-                    page = try await limited(limits.firstReadMs) { [browser] in try await browser.read(tab: tab, textChars: 8_000) }
+                    page = try await limited(limits.firstReadMs) { [browser] in try await browser.read(tab: tab, textChars: 12_000) }
                     keep(page)
                 } else {
-                    page = try await look(textChars: 8_000, first: true)
+                    page = try await look(textChars: 12_000, first: true)
                 }
                 return Self.answer(Self.describe(page))
             } catch PageBrowserError.sensitiveSite {
@@ -705,8 +711,12 @@ public actor BrowserHands {
         default: break
         }
         // From here on it changes something. New words from the owner come first.
-        if ["paste", "clickAll", "inPage", "watch", "collect", "each"].contains(name), inbox?.holdsFinal == true { _ = await inbox?.sorted() }
+        if ["paste", "pasteHeld", "clickAll", "inPage", "watch", "collect", "each"].contains(name), inbox?.holdsFinal == true { _ = await inbox?.sorted() }
         if inbox?.hasNews == true { halt = .newWords; return Self.stopAnswer }
+        // An unqualified id after navigation still names the old page. Never click or type back at the source.
+        if leaving, number(2) == nil, ["click", "hover", "clickAll", "doubleClick", "rightClick", "type", "choose", "upload", "drag", "rows"].contains(name) {
+            return Self.problem("the page changed. Read the destination with page() and use its new ids")
+        }
         // These name nothing that was read, so without a look they would go to where the script was before, or to nothing.
         if ["menu", "press", "scroll"].contains(name), newest == nil || leaving {
             guard (try? await look(textChars: 0, first: true)) != nil else { return Task.isCancelled ? Self.stopAnswer : Self.problem("this page can't be read") }
@@ -786,7 +796,21 @@ public actor BrowserHands {
                 if let items = how["items"], let data = try? JSONSerialization.data(withJSONObject: items, options: [.fragmentsAllowed]) { chain.words = Set(PageRisk.words(String(decoding: data, as: UTF8.self))) }
             }
             return await watch(code, what: text(1) ?? "", chain)
-        case "paste": return await paste(list.first)
+        case "hold":
+            progress.held = nil
+            guard let source = newest, !source.docID.isEmpty, !leaving else { return Self.problem("read the source first with page()") }
+            guard let passage = text(0), !passage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  passage.utf8.count <= 2_000_000 else { return Self.problem("hold needs nonempty text of at most 2 MB") }
+            progress.held = TaskProgress.Held(text: passage, source: source.home)
+            progress.wrote = false
+            scriptSteps.append("Hold text for this task")
+            return Self.answer(NSNull())
+        case "pasteHeld":
+            guard let held = progress.held else { return Self.problem("no text is held for this task") }
+            return await paste(held.text, from: held.source)
+        case "paste":
+            if let held = progress.held, text(0) == held.text { return await paste(held.text, from: held.source) }
+            return await paste(list.first)
         case "clipboard": return await leaveOnClipboard(list.first)
         case "copyAll": return await copyAll()
         case "clickAll": return await clickAll((list.first as? [Any] ?? []).compactMap { $0 as? String }, on: page)

@@ -659,14 +659,15 @@ async function outline(params) {
 /** Finds where pasted things go. The app puts them on the clipboard after that, so it isn't touched when there is no place. */
 async function pasteSpot(params) {
   const tab = await debugTab(params);
-  return { tabId: tab.id, ...await toPage(tab.id, { cmd: 'pasteSpot' }, 2000) };
+  return { tabId: tab.id, ...await toPage(tab.id, { cmd: 'pasteSpot', docId: params.docId }, 2000) };
 }
 
 /** Pastes what the app put on the clipboard, waits until it is there, and counts it. */
 async function paste(params) {
   const mine = watchEnds;
   const tab = await debugTab(params);
-  if ((await toPage(tab.id, { cmd: 'secretFocus' }, 1500)).secret) throw new BridgeError('password_field', 'Skybreak does not paste into passwords.');
+  if ((await toPage(tab.id, { cmd: 'secretFocus', paste: true, docId: params.docId }, 1500)).secret) throw new BridgeError('password_field', 'Skybreak does not paste into passwords.');
+  if (mine !== watchEnds) throw new BridgeError('stale_element', 'The paste was stopped.');
   await pageDebugger.command(tab.id, 'paste');
   const started = performance.now(), ends = Array.isArray(params.ends) ? params.ends.map(String).slice(0, 2) : [];
   let seen = {}, length = -1, quiet = 0;

@@ -14,13 +14,13 @@ extension BrowserHands {
 
     // MARK: Putting it somewhere
 
-    func paste(_ input: Any?) async -> String {
+    func paste(_ input: Any?, from heldSource: String? = nil) async -> String {
         guard let clipboard else { return Self.problem("pasting doesn't work here") }
         guard var what = Pasteable(input) else { return Self.problem("there is nothing to paste") }
         guard what.text.utf8.count <= 20_000_000 else { return Self.problem("that is too much for one paste") }
         guard let page = try? await look(textChars: 0, first: true), !page.docID.isEmpty else { return Task.isCancelled ? Self.stopAnswer : Self.problem("nothing can be pasted into this page") }
         // Doing it again would leave everything there twice.
-        let same = "\(page.docID)|\(what.text.count)|\(what.ends.joined(separator: "|"))"
+        let same = "\(page.tabID)|\(page.docID)|\(what.text.hashValue)"
         guard !pasted.contains(same) else { return Self.problem("that is on this page already, you pasted it before. Don't paste it again") }
         let count = Pasteable.count(what.rows)
         var label = "Paste \(count)"
@@ -28,14 +28,15 @@ extension BrowserHands {
             // Before the question, so that nobody is asked for something that can't work.
             var spot = try await limited(limits.actMs) { [browser] in try await browser.pasteSpot(on: page) }
             // Nothing is counted there, so a list can lose its numbers and become a real one.
-            let writes = spot.kind == "drawn" && input is String
+            let writes = spot.kind == "drawn" && input is String && heldSource == nil
             if writes {
                 what.html = PaintedWriting.html(what.text)
                 label = "Write \(Pasteable.count(what.rows, "line"))"
             }
             if spot.kind == "line", what.rows > 1 { return Self.problem("the cursor is in a field for one line. Click the place where all of it should go") }
-            let source = chores.lastRows?.site ?? ""
-            if carriesText(String(what.text.prefix(500_000)), to: page) || (!source.isEmpty && source != page.home && !(page.app != nil && page.url.isEmpty) && what.rows > 1) {
+            let source = heldSource ?? chores.lastRows?.site ?? ""
+            let leavingSource = !source.isEmpty && source != page.home && !(page.app != nil && page.url.isEmpty)
+            if leavingSource && (heldSource != nil || what.rows > 1) || carriesText(String(what.text.prefix(500_000)), to: page) {
                 if let no = await mayGoOn() { return stopped(by: no) ?? Self.stopAnswer }
                 if await asksFirst() {
                     let from = source.isEmpty || source == page.home ? "" : " from \(pageWords(source.hasPrefix("app:") ? "an app" : source, max: 60))"
@@ -43,17 +44,29 @@ extension BrowserHands {
                     let why = "This puts \(count)\(from) into \(title.isEmpty ? "" : "\u{201C}\(title)\u{201D} on ")\(pageWords(page.place, max: 60))."
                     if let no = stopped(by: await question(label, why, site: page.place)) { return no }
                     // Yes was for this page, and the cursor may be somewhere else by now.
-                    guard let now = try? await look(textChars: 0, first: false), now.docID == page.docID else {
+                    guard let now = try? await look(textChars: 0, first: false), now.docID == page.docID, now.tabID == page.tabID, now.home == page.home else {
                         return Task.isCancelled ? Self.stopAnswer : Self.problem("the page changed, try again")
                     }
-                    spot = try await limited(limits.actMs) { [browser] in try await browser.pasteSpot(on: page) }
+                    let checked = try await limited(limits.actMs) { [browser] in try await browser.pasteSpot(on: now) }
+                    let before = page.elements.first { $0.focused == true }?.id
+                    guard checked.kind == spot.kind, checked.editor == spot.editor,
+                          spot.editor != nil || before == nil || before == now.elements.first(where: { $0.focused == true })?.id else {
+                        return Self.problem("the editor changed, check the destination again")
+                    }
+                    spot = checked
                 }
             }
             if Task.isCancelled { return Self.stopAnswer }
             await show(label)
+            if let no = stopped(by: await mayGoOn()) { return no }
             timer?.mark(.actionSent)
             let fresh = spot.newLine == true && what.html == nil && spot.kind != "line"
             await clipboard.borrow(text: (fresh ? "\n" : "") + what.text, html: what.html)
+            if Task.isCancelled || inbox?.hasNews == true {
+                await clipboard.giveBack()
+                halt = Task.isCancelled ? .stopped : .newWords
+                return Self.stopAnswer
+            }
             let result: Result<Pasted, Error>
             do {
                 result = .success(try await limited(25_000) { [browser, ends = what.ends] in try await browser.paste(ends: ends, on: page) })
@@ -68,6 +81,13 @@ extension BrowserHands {
             timer?.mark(.changeSeen)
             scriptSteps.append(seen.ends == true ? label + ", all of it arrived" : label)
             pasted.insert(same)
+            if heldSource != nil || progress.held?.text == what.text { progress.held = nil }
+            progress.wrote = true
+            if heldSource != nil, seen.ends != true {
+                // The edit may already be there. Don't send the model round for another paste.
+                halt = .unsure(label)
+                return Self.stopAnswer
+            }
             if seen.unseen == true {
                 // Somebody who dictates sees it appear.
                 if !writes { note("I pasted \(count), but this page doesn't let me check whether all of it arrived.") }

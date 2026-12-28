@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Skybreak",
   "short_name": "Skybreak",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Lets the Skybreak Mac app read and use web pages through their real buttons and fields, without moving your pointer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyK5IhPR/TmiuGFTGhJp8zlYc7fHaGE4UoDhv2r4aJxIFe7jvIhCHsI3TQL6tuxp2Yodp2T2oSNQwDSdDzv+Na4v+D6qZQZz12y1B2TX7Uw1XMd+WoqMuR/Vhuy9tN/vJYUmHDM87djkuqS0n5gDhOk4UHr3xGjbkVZZm7vMm0ZJy61kzoJT4kdLhPVpCl/0DwlUYcdYe/4z3/ZzAGsdUY/eEQCNMRGjh07LK0PR11hVOKL/VbGszPqJDo/GLr/62e8DZRHe7K27AyB0K6j4mqhWW5WKOtFYxm6P4kxtzR4RHkNggesJTfJywf6+Y5w4TpJ/fPiOMtIYD/PZ+EImPIwIDAQAB",
   "minimum_chrome_version": "121",

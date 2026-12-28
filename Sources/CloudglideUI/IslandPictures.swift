@@ -220,7 +220,7 @@ import SwiftUI
                 SettingsRoom.Job(id: "1", request: "Reply to Harbor Print that Saturday works", steps: ["Opened the mail", "Wrote the reply"], result: "Sent", at: Date()),
                 SettingsRoom.Job(id: "2", request: "Look up trains to the coast", steps: ["Searched for trains"], result: "Stopped", at: Date().addingTimeInterval(-86_400))
             ]
-            vm.updates.pretend(version: "0.3.1 alpha", build: 220)
+            vm.updates.pretend(version: "0.3.2 alpha", build: 220)
             vm.room.use = SettingsRoom.Use(line: "31 requests today, 4 with screenshots", limits: ["No limit", "100 requests"], limit: "No limit")
             vm.room.copyReport = {}
             for page in CloudglideTab.allCases {
@@ -247,7 +247,7 @@ import SwiftUI
             try await Task.sleep(for: .milliseconds(500))
             try plainPicture(opened, to: folder.appendingPathComponent("settings-General-open-\(look).plain.png"))
             opened.orderOut(nil)
-            let about = AboutWindow.make("0.3.1 alpha")
+            let about = AboutWindow.make("0.3.2 alpha")
             about.center()
             about.orderFrontRegardless()
             try await Task.sleep(for: .milliseconds(300))

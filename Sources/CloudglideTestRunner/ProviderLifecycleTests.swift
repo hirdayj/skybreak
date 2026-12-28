@@ -24,6 +24,24 @@ enum ProviderLifecycleTests {
         } catch ProviderError.processFailed {}
     }
 
+    static func pipeLifetime() async throws {
+        // Reading and writing more than a pipe can hold must still give back every byte.
+        let text = String(repeating: "draft Δ\n", count: 65_536)
+        let copy = try await CancellableProcess.run(executablePath: "/bin/cat", arguments: [], stdinData: Data(text.utf8))
+        try expect(copy.exitCode == 0 && copy.stdout == text && copy.stderr.isEmpty, "Lost the end of a provider response")
+
+        // The first program leaves both outputs open in its child. The second ignores normal termination.
+        for command in ["sleep 4 & printf partial", "trap '' TERM; exec /bin/sleep 4"] {
+            let clock = ContinuousClock()
+            let start = clock.now
+            do {
+                _ = try await CancellableProcess.run(executablePath: "/bin/sh", arguments: ["-c", command], timeoutSeconds: 1)
+                throw TestFailure(message: "An incomplete provider reply was accepted")
+            } catch ProviderError.processFailed {}
+            try expect(start.duration(to: clock.now) < .seconds(3), "Waited for a helper beyond the timeout")
+        }
+    }
+
     static func cancel() async throws {
         for useACP in [true, false] {
             let acp = ACPPersistentSession(commandPath: "/bin/sleep", commandArgs: ["5"])

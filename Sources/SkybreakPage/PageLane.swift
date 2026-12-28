@@ -212,8 +212,8 @@ public struct PageLaneLimits: Sendable {
 /// each step as soon as its line is complete. No screenshot. Cancelling its task stops the model and everything after it.
 public struct PageLane: Sendable {
     private let hands: BrowserHands
-    private let model: (any QuickModel)?
-    private let limits: PageLaneLimits
+    private var model: (any QuickModel)?
+    private var limits: PageLaneLimits
     private let timer: RequestTimer?
     private let inbox: TaskInbox
     private let chores: ChoreMemory
@@ -249,6 +249,16 @@ public struct PageLane: Sendable {
         self.reads = reads
         self.trouble = trouble
     }
+
+    /// One set of hands for the job, including the tab, sources, held text and duplicate protection.
+    public func using(_ model: any QuickModel, deeper: Bool = false) -> PageLane {
+        var lane = self
+        lane.model = model
+        if deeper { lane.limits.rounds = 30; lane.limits.failures = 4 }
+        return lane
+    }
+
+    public func agentBrowser(apps: Bool) -> ScriptBrowser { ScriptBrowser(hands, apps: apps) }
 
     /// The last address it opened.
     public func opened() async -> String? { await hands.opened }
@@ -354,7 +364,7 @@ public struct PageLane: Sendable {
                     pointed: PointedAt? = nil) async -> PageLaneResult {
         let task = TaskRequest(request, said: said)
         var before: [String] = []
-        if done.isEmpty, let kept, !inbox.hasNews, kept.mayFit(task.text) {
+        if done.isEmpty, !Chore.isMultiStep(task.text), let kept, !inbox.hasNews, kept.mayFit(task.text) {
             await hands.hear(task.said)
             switch await again(task.text, kept) {
             case .over(let result):
@@ -393,21 +403,23 @@ public struct PageLane: Sendable {
 
     /// A question needs more of the text.
     private static func textChars(for task: TaskRequest) -> Int {
+        if Chore.transfersText(task.text) { return 12_000 }
         let first = PageRisk.words(task.fresh ?? task.text).first ?? ""
         return task.text.contains("?") || ["what", "how", "who", "when", "where", "which", "read", "find", "is", "does", "tell"].contains(first) ? 10_000 : 4_000
     }
 
     private static func prompt(_ task: TaskRequest, looks: Int, page: PageSnapshot, tabs: [PageTab], history: [String], talk: Conversation, id: Int,
-                               owed: String?, saidDone: Bool, unclear: Bool, pointed: String?, notes: [String]) -> QuickPrompt {
+                               owed: String?, saidDone: Bool, unclear: Bool, pointed: String?, notes: [String], progress: String = "") -> QuickPrompt {
         var look = QuickLook(request: task.text, added: looks > 0 ? task.fresh : nil, page: page, tabs: tabs, history: history, talk: talk, id: id)
         look.owed = owed
         look.saidDone = saidDone
         look.unclear = unclear
         look.pointed = pointed
         look.notes = notes
+        look.progress = progress
         return QuickPrompt(
             system: QuickPromptBuilder.system,
-            user: QuickPromptBuilder.user(request: task.text, page: page, tabs: tabs, history: history, earlier: talk.before(id), owed: owed, saidDone: saidDone, unclear: unclear, pointed: pointed, notes: notes),
+            user: QuickPromptBuilder.user(request: task.text, page: page, tabs: tabs, history: history, earlier: talk.before(id), owed: owed, saidDone: saidDone, unclear: unclear, pointed: pointed, notes: notes, progress: progress),
             continues: looks > 0, look: look)
     }
 
@@ -495,6 +507,7 @@ public struct PageLane: Sendable {
         var task = asked
         /// It wrote "done" with something still owed, and was asked once more.
         var askedAgain = false
+        var remindedAt: Int?
         /// Its words were no end yet, and it was asked to go on. `heldBack`: those words, in case they were right after all.
         var sentBack = false, heldBack: String?
         /// The last click changed nothing that the page noticed. The next look shows whether it only took a moment.
@@ -520,6 +533,7 @@ public struct PageLane: Sendable {
         await hands.hear(task.said)
 
         while true {
+            if looks >= limits.mostLooks { break }
             if left <= 0, headway.goesOn() { left = limits.rounds }
             guard left > 0 || inbox.hasNews else { break }
             if Task.isCancelled { return .stopped }
@@ -527,6 +541,8 @@ public struct PageLane: Sendable {
             let news = inbox.take()
             if !news.isEmpty {
                 isTidy = false
+                if news.contains(where: \.changesRequest) { await hands.changedRequest() }
+                remindedAt = nil
                 task.take(news)
                 await hands.hear(task.said)
                 askedAgain = false
@@ -536,10 +552,11 @@ public struct PageLane: Sendable {
             left -= 1
             let all = PageRisk.words(task.text)
             // Several tabs are not a matter of the page in front, so nothing waits for it.
-            let onlyTabs = looks == 0 && all.contains("tabs")
+            let transfer = Chore.transfersText(task.text)
+            let onlyTabs = looks == 0 && all.contains("tabs") && !transfer
             let chore = looks == 0 && !onlyTabs && Chore.sounds(task.text)
             async let built = chore ? hands.outline() : nil
-            async let list = all.contains("tab") || all.contains("tabs") || chore ? (try? await hands.tabs()) : nil
+            async let list = all.contains("tab") || all.contains("tabs") || chore || transfer ? (try? await hands.tabs()) : nil
             var page = Self.nowhere
             var unreadable = false
             if !onlyTabs {
@@ -582,7 +599,8 @@ public struct PageLane: Sendable {
             // Once something was done or added, it was for the app.
             let maybe = unclear && looks == 0 && news.isEmpty
             let prompt = Self.prompt(task, looks: looks, page: page, tabs: tabs, history: history, talk: talk, id: id, owed: inbox.owed, saidDone: askedAgain, unclear: maybe,
-                                     pointed: looks == 0 ? Self.pointedID(pointed, for: task, on: page) : nil, notes: await notesHere(page))
+                                     pointed: looks == 0 ? Self.pointedID(pointed, for: task, on: page) : nil, notes: await notesHere(page),
+                                     progress: await hands.progress.reminder)
             looks += 1
             task.seen()
             var parser = ActionParser()
@@ -771,7 +789,7 @@ public struct PageLane: Sendable {
                 }
             }
             if Task.isCancelled { return .stopped }
-            if newWords { isTidy = false; continue }
+            if newWords || inbox.hasNews { isTidy = false; continue }
             if again { continue }
             tries = 0
             if didSomething { headway.look(Self.place(page, after: steps.last)) }
@@ -790,16 +808,27 @@ public struct PageLane: Sendable {
                         continue
                     }
                 }
+                // Don't accept a premature "done", even when it is accompanied by a success claim.
+                // Preserve real questions and explanations. A repeated claim with no progress goes to the next model.
+                let progress = await hands.progress
+                if !inbox.hasNews, answers.isEmpty || progress.held != nil, !TurnTaking.isQuestion(spoke), !EndOfJob.givesUp(spoke), !EndOfJob.foundNothing(spoke),
+                   let missing = progress.unfinished(task.text, answered: !spoke.isEmpty) {
+                    guard remindedAt != steps.count else { return .handOver(.tooHard, steps: steps, page: lastPage) }
+                    remindedAt = steps.count
+                    isTidy = false
+                    history.append("Problem: " + missing + ". If blocked, say why or ask for the missing detail")
+                    continue
+                }
                 // "Done" without having done or said anything is not done.
                 if answer == nil, answers.isEmpty { answer = heldBack }
                 // It may be so already: "open it", and it is open. Then that is worth a word, and no reason for somebody else to try.
-                if steps.isEmpty, answer == nil, answers.isEmpty, !sentBack, inbox.owed == nil, !inbox.hasNews {
+                if done.isEmpty, steps.isEmpty, answer == nil, answers.isEmpty, !sentBack, inbox.owed == nil, !inbox.hasNews {
                     sentBack = true
                     left = max(left, 1)
                     history.append("Problem: " + (TabTalk.shows(task.text) ? TabTalk.mustShow : "you did nothing and said nothing. Do it now. If it is so already, say that in one short sentence"))
                     continue
                 }
-                if steps.isEmpty, answer == nil, answers.isEmpty { return .handOver(.tooHard, steps: steps, page: lastPage) }
+                if done.isEmpty, steps.isEmpty, answer == nil, answers.isEmpty { return .handOver(.tooHard, steps: steps, page: lastPage) }
                 if answer == nil, answers.isEmpty, shown == 0, Chore.asks(task.text), !inbox.hasNews {
                     failures += 1
                     if failures >= limits.failures { return .handOver(.tooHard, steps: steps, page: lastPage) }
@@ -846,7 +875,7 @@ public struct PageLane: Sendable {
                 if let answer, !answers.contains(where: { $0.contains(answer) }) { answers.append(answer) }
                 // Something said at the last moment is still part of it.
                 guard inbox.close() else { continue }
-                if isTidy, answers.isEmpty { kept?.learn(task.text, made, script: script) }
+                if isTidy, answers.isEmpty, !transfer, Chore.lastStep(task.text) == nil { kept?.learn(task.text, made, script: script) }
                 return .worked(answer: answers.isEmpty ? nil : answers.joined(separator: " "), steps: steps)
             }
             if let answer { history.append("You wanted to say: \(answer). That wasn't said yet") }
@@ -991,12 +1020,23 @@ public struct PageLane: Sendable {
             let gotText = Flag(), lastWord = Moment()
             let reader = Task {
                 do {
+                    // The silence timer cannot stop a stream that never stops sending whitespace.
+                    var bytes = 0
                     for try await piece in model.reply(to: prompt) {
                         if Task.isCancelled { break }
                         guard !piece.isEmpty else { continue }
-                        lastWord.now()
-                        if gotText.raise() { timer?.mark(.firstModelText) }
-                        timer?.mark(.lastModelText)
+                        bytes += piece.utf8.count
+                        if bytes > 128_000 {
+                            out.yield(.failed(.unreadable))
+                            out.finish()
+                            return
+                        }
+                        // Keep spaces in scripts, but a stream of blanks must not reset either deadline.
+                        if piece.utf8.contains(where: { $0 > 32 }) {
+                            lastWord.now()
+                            if gotText.raise() { timer?.mark(.firstModelText) }
+                            timer?.mark(.lastModelText)
+                        }
                         out.yield(.text(piece))
                     }
                     out.yield(gotText.isUp ? .end : .failed(.unreadable))

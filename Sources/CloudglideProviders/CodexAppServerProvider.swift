@@ -257,6 +257,7 @@ public actor CodexAppServerSession {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<TurnStreamResult, Error>) in
                 if let alreadyDone = self.activeTurnCompletedResult {
                     self.activeTurnCompletedResult = nil
+                    self.activeTurnID = nil
                     continuation.resume(with: alreadyDone)
                     return
                 }
@@ -418,6 +419,8 @@ public actor CodexAppServerSession {
         guard let tid, !tid.isEmpty else {
             throw ProviderError.invalidResponse("codex app-server thread/start did not return thread id")
         }
+        // A fresh conversation can reuse turn IDs. Late notifications carry their old thread ID.
+        cutOff.removeAll()
         self.threadID = tid
         self.turnsOnCurrentThread = 0
         self.threadIsUsed = false
@@ -499,7 +502,13 @@ public actor CodexAppServerSession {
     private func handleStdoutChunk(_ chunk: Data, generation: Int) {
         guard generation == processGeneration else { return }
         if chunk.isEmpty {
-            failAllPending(ProviderError.processFailed(-1, "codex app-server disconnected"))
+            let error = ProviderError.processFailed(-1, "codex app-server disconnected")
+            // The acknowledgement and EOF can both arrive before decide() starts waiting for the turn.
+            if activeTurnContinuation == nil, activeTurnCompletedResult == nil { activeTurnCompletedResult = .failure(error) }
+            failAllPending(error)
+            activeTurnOnDelta = nil
+            threadID = nil
+            handle.tearDown()
             return
         }
         stdoutBuffer.append(chunk)
@@ -516,6 +525,7 @@ public actor CodexAppServerSession {
 
     private func finishActiveTurn(_ result: Result<TurnStreamResult, Error>) {
         activeTurnID = nil
+        activeTurnOnDelta = nil
         if let cont = activeTurnContinuation {
             activeTurnContinuation = nil
             cont.resume(with: result)
@@ -525,8 +535,8 @@ public actor CodexAppServerSession {
     }
 
     private func dispatchJSONRPC(_ msg: [String: Any]) {
-        // 1. Response to one of our requests
-        if let id = msg["id"] as? Int, let cont = pendingRPC.removeValue(forKey: id) {
+        // A server request can have the same ID as an outstanding client request.
+        if msg["method"] == nil, let id = msg["id"] as? Int, let cont = pendingRPC.removeValue(forKey: id) {
             if let err = msg["error"] as? [String: Any] {
                 let message = (err["message"] as? String) ?? "\(err)"
                 cont.resume(throwing: ProviderError.processFailed(-1, message))
@@ -557,6 +567,7 @@ public actor CodexAppServerSession {
         guard let method = msg["method"] as? String else { return }
         let params = (msg["params"] as? [String: Any]) ?? [:]
 
+        if let thread = params["threadId"] as? String, thread != threadID { return }
         // Ignore stale notifications belonging to an already-interrupted turn
         let eventTurnID = (params["turnId"] as? String)
             ?? ((params["turn"] as? [String: Any])?["id"] as? String)

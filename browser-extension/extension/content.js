@@ -1892,7 +1892,9 @@
   const innerDocument = (frame) => { try { return frame.contentDocument; } catch (_) { return null; } };
   const editorText = (el) => String(el.localName === 'textarea' || el.localName === 'input' ? el.value : el.innerText || '');
   const countIn = (el) => ({ lines: editorText(el).split('\n').filter((l) => l.trim()).length, rows: el.querySelectorAll ? el.querySelectorAll('tr').length : 0 });
-  function pasteSpot() {
+  function pasteSpot({ docId } = {}) {
+    pasteTarget = null;
+    if (docId && docId !== DOC_ID) throw new PageError('stale_element', 'The page changed before the paste.');
     const active = deepActiveElement();
     if (active && active.nodeType === 1 && isSecretField(active)) throw new PageError('password_field', 'Skybreak never fills password or card fields.');
     if (secretFilled(document, 0)) throw new PageError('password_field', 'Nothing is pasted while a password or card number is filled in.');
@@ -1929,7 +1931,7 @@
       if (el.setSelectionRange) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* some kinds can't */ } } else { const sel = el.ownerDocument.getSelection(); sel.selectAllChildren(el); sel.collapseToEnd(); }
     }
     pasteTarget = { el, text: editorText(el), ...countIn(el) };
-    return { docId: DOC_ID, kind: line(el) ? 'line' : el.localName === 'textarea' ? 'text' : 'editor', newLine: /\S[^\n]*$/.test(pasteTarget.text) };
+    return { docId: DOC_ID, editor: idFor(el), kind: line(el) ? 'line' : el.localName === 'textarea' ? 'text' : 'editor', newLine: /\S[^\n]*$/.test(pasteTarget.text) };
   }
   /** What is there since then. `ends`: the first and the last thing that should be there. */
   function pasted(msg) {
@@ -2017,8 +2019,15 @@
     /** Only whether the page answers. */
     ping: () => ({}),
     /** Whether the cursor is in a field nobody but the owner may fill. */
-    secretFocus: () => {
+    secretFocus: ({ paste, docId } = {}) => {
       const el = deepActiveElement();
+      if (paste) {
+        if (docId && docId !== DOC_ID) throw new PageError('stale_element', 'The page changed before the paste.');
+        if (pasteTarget && (!pasteTarget.el.isConnected || !composedContains(pasteTarget.el, el) || editorText(pasteTarget.el) !== pasteTarget.text)) {
+          throw new PageError('stale_element', 'The editor changed before the paste.');
+        }
+        if (secretFilled(document, 0)) return { secret: true };
+      }
       if (!el || el.nodeType !== 1) return { secret: false };
       // A frame from another site can hold a card field, and can't be looked into.
       return { secret: /^(iframe|frame|object|embed)$/i.test(el.tagName) || isSecretField(el) };

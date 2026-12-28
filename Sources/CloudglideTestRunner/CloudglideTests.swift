@@ -58,6 +58,7 @@ struct CloudglideTestRunner {
         UserDefaults.standard.register(defaults: [WakeWord.alwaysKey: false])
         var suite: [(String, () async throws -> Void)] = [
             ("Broken provider input and pre-launch cancellation", ProviderLifecycleTests.process),
+            ("Provider pipes drain completely and stop waiting for inherited descriptors", ProviderLifecycleTests.pipeLifetime),
             ("Cancel pending Codex and ACP initialization", ProviderLifecycleTests.cancel),
             ("OpenCode health and retired Go models", ProviderLifecycleTests.catalog),
             ("Text-only requests, block replies and API errors", ProviderLifecycleTests.http),
