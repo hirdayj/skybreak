@@ -489,9 +489,14 @@ async function actOn(tab, method, params) {
       await pageDebugger.write(tab.id, payload.text);
       return { mutated: true, length: payload.text.length, real: true };
     }
-    // Chrome's bar moves a page down when it appears, so a frame's place is only looked up after that.
-    if (targetFrameId !== 0) await pageDebugger.which(tab.id);
-    await pageDebugger.click(tab.id, await more.spot(tab, route), payload);
+    // Attaching can resize the page. Hover can also move or replace the button.
+    // Check its id, name, enabled state and hit point again before pressing.
+    await pageDebugger.which(tab.id);
+    const point = await more.spot(tab, route);
+    await pageDebugger.move(tab.id, point, { force: true });
+    const now = await more.spot(tab, route);
+    if (point[0] !== now[0] || point[1] !== now[1]) throw new BridgeError('stale_element', 'The control moved before the click.');
+    await pageDebugger.click(tab.id, now, { ...payload, there: true });
     const seen = await toPage(tab.id, { cmd: 'settle', early: true, quietMs: 50, busyMs: 100, timeoutMs: 200 }, 1000, targetFrameId).catch(() => null);
     return seen ? { real: true } : { real: true, mutated: true };
   }

@@ -57,6 +57,8 @@ func testPraiseDoesNothing() async throws {
 }
 
 func testListenerCases() async throws {
+    try expectEqual(TaskListener.byRules("Wait for your turn", request: "Play the match"), .add("Wait for your turn"))
+    try expectEqual(TaskListener.byRules("Wait", request: "Play the match"), .stop)
     let cases = ListenerCheck.cases
     try expect(cases.count >= 60, "only \(cases.count)")
     let quiet = cases.filter { $0.right == [.nothing] }

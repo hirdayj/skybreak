@@ -72,6 +72,8 @@ extension PageAction {
 public struct ActionParser: Sendable {
     public enum Line: Sendable, Equatable {
         case action(PageAction)
+        /// Ends this answer and asks the page loop for a fresh observation.
+        case wait
         /// Starts like a step but isn't a whole one. Never guessed at.
         case unreadable
     }
@@ -127,10 +129,11 @@ public struct ActionParser: Sendable {
             line = String(line[line.index(after: dot)...]).trimmingCharacters(in: .whitespaces)
         }
         if line.isEmpty { return nil }
+        if ["wait", "wait()"].contains(line.lowercased()) { return .wait }
         guard let action = Self.read(line) ?? Self.called(line) else {
             // "Sure, here you go:" is chatter. A broken step is not: what comes after it may depend on it.
             let first = line.prefix { !$0.isWhitespace }.lowercased()
-            return Self.verbs.contains(first) ? .unreadable : nil
+            return first == "wait" || Self.verbs.contains(first) ? .unreadable : nil
         }
         switch action {
         case .scroll, .press, .back, .forward, .small, .inApp(.keys): break

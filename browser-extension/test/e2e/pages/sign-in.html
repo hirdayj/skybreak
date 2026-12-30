@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Saved sign-in</title>
+<form>
+  <input aria-label="Account" autocomplete="username">
+  <input type="password" autocomplete="current-password">
+  <button>Sign in</button>
+</form>
+<p id="result">Waiting</p>
+<script>
+  // Stand in for credentials held back until a trusted gesture. No network.
+  const form = document.querySelector('form');
+  let clicks = 0;
+  form.addEventListener('pointerdown', event => {
+    if (event.isTrusted) {
+      form.elements[0].value = 'sample';
+      form.elements[1].value = 'test-only';
+    }
+  });
+  form.addEventListener('click', event => {
+    event.preventDefault();
+    clicks++;
+    const accepted = event.isTrusted && form.elements[1].value === 'test-only';
+    document.querySelector('#result').textContent = (accepted ? 'Signed in' : 'Ignored') + ' after ' + clicks + ' click';
+    if (accepted) form.remove();
+  });
+</script>

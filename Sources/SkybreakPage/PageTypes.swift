@@ -16,6 +16,9 @@ public struct PageElement: Codable, Sendable, Equatable {
     public var context: String?
     /// Pressing it sends a form.
     public var submits: Bool?
+    /// Only the action and Chrome's autofill state. Passwords are never listed.
+    public var signIn: Bool?
+    public var autofilled: Bool?
     /// "search" or "form", for a form's fields and its send button.
     public var form: String?
     /// Where a link goes. For scripts. It isn't in the list the model reads.

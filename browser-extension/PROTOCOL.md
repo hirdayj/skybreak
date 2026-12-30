@@ -113,6 +113,11 @@ text, so it is as little trusted as the rest of the page. Nothing calls these.
 - `context` is the row or card around a control, when several share a name. `submits` marks a button that
   sends a form, and `form` is `search` or `form` for a form's fields and its button. The app needs both to
   know when to ask first.
+- A sign-in button can have `signIn: true`. Chrome may withhold the values until a trusted gesture.
+  `autofilled: true` on that button means Chrome marked its password as autofilled. Its absence is inconclusive.
+  Autofilled text inputs carry the flag in place of their value. Password fields have no element id.
+  An ordinary single left click on a sign-in button requests one trusted Chrome click before sending any DOM events.
+  The same frame restrictions apply as for `real: true`. Delivery of the click alone does not establish that sign-in succeeded.
 - `rect` and `point` are CSS pixels of the top-level viewport, clipped to it, with same-origin frames
   offset into it. `point` is a spot inside the element that a real click would reach (it is not
   covered).

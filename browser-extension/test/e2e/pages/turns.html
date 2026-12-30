@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shared turns</title>
+<p>Ready to begin</p>
+<button>Start</button>
+<script>
+  const statusLine = document.querySelector('p');
+  const button = document.querySelector('button');
+  let moves = 0;
+  button.onclick = () => {
+    if (statusLine.textContent === 'Other player') {
+      statusLine.textContent = 'Too early';
+      button.remove();
+      return;
+    }
+    if (button.textContent === 'Move' && ++moves === 3) {
+      statusLine.textContent = 'Finished three moves';
+      button.remove();
+      return;
+    }
+    button.textContent = 'Move';
+    statusLine.textContent = 'Other player';
+    setTimeout(() => { statusLine.textContent = 'Your turn'; }, 650);
+  };
+</script>

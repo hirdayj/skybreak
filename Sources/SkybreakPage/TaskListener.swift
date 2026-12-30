@@ -204,6 +204,8 @@ public struct TaskListener: Sendable {
         switch TurnTaking.classify(text) {
         case .stop: return .stop
         case .change:
+            // A condition on the next step leaves the goal and held text intact.
+            if words.count > 2, words.starts(with: ["wait", "for"]) || words.starts(with: ["wait", "until"]) { return .add(text) }
             // "No, I'm in a meeting" starts like a correction. "Sorry" alone is manners.
             let left = words.drop { ["no", "sorry", "actually", "wait", "oh", "and"].contains($0) }
             if left.isEmpty { return .nothing }
@@ -239,6 +241,7 @@ public struct TaskListener: Sendable {
 
     Rules:
     - Is it about the thing the task is working on? Then it is change or add, never next: once that is saved or sent, it is too late.
+    - A complete condition like "wait for your turn" or "wait until it loads" belongs to the running task. Use add and keep its original goal. The listener answer wait is only for an unfinished sentence.
     - Most talk during a task is not for the assistant. If the words ask for nothing, answer nothing.
     - "Oh yeah, that's good" is nothing. "Yeah, but the blue one" is a change.
     - A yes, a no or "go ahead" that is not about the task is nothing. You can't allow anything.

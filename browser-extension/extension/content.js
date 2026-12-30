@@ -426,6 +426,28 @@
       || (el.localName === 'input' && (type === 'submit' || type === 'image')));
   }
 
+  // Chrome may paint saved credentials before exposing any value to the DOM.
+  // Identify the submit control by its own form, never by reading the password.
+  function signInPassword(el, name) {
+    if (roleOf(el) !== 'button' || el.type === 'reset') return null;
+    const form = el.form || el.closest?.('form');
+    if (!sendsForm(el) && !/^(sign[ -]?in|log[ -]?in|continue|next)$/i.test(name)) return null;
+    const scope = form || el.closest?.('[role="form"], dialog, [role="dialog"]') || el.getRootNode?.();
+    if (!scope) return null;
+    const fields = form ? form.elements : scope.querySelectorAll('input');
+    let password = null;
+    for (const field of fields) {
+      if (field.localName !== 'input' || field.type === 'hidden' || field.disabled || (!form && field.form)) continue;
+      if (!isSecretField(field)) continue;
+      const autocomplete = attr(field, 'autocomplete').toLowerCase().split(/\s+/);
+      // Exclude registration, password changes, verification codes and card forms.
+      if (password || autocomplete.includes('new-password') || autocomplete.some((v) => v === 'one-time-code' || v.startsWith('cc-'))) return null;
+      if (field.type !== 'password' && !autocomplete.includes('current-password')) return null;
+      password = field;
+    }
+    return password;
+  }
+
   function checkedState(el) {
     const aria = attr(el, 'aria-checked') || attr(el, 'aria-pressed');
     if (aria === 'true') return 'on';
@@ -641,7 +663,15 @@
       const point = clickablePoint(el, box.local, frame, control);
       if (!point) return;
       const entry = { id: idFor(el), role, name: nameOf(el, control), rect: box.rect, point: [point.x, point.y] };
-      const value = valueOf(control || el, role);
+      const password = role === 'button' && signInPassword(el, entry.name);
+      if (password) {
+        entry.signIn = true;
+        if (password.matches(':autofill')) entry.autofilled = true;
+      }
+      // An autofilled login name needn't be sent to the model either.
+      const filled = tag === 'input' && role === 'textbox' && el.matches(':autofill');
+      if (filled) entry.autofilled = true;
+      const value = filled ? undefined : valueOf(control || el, role);
       if (value !== undefined && value !== '') entry.value = value;
       Object.assign(entry, stateOf(el, role, control, active));
       if (tag === 'textarea' || (role === 'textbox' && el.isContentEditable)) entry.multiline = true;
@@ -1158,6 +1188,12 @@
 
     if (button === 0 && leavesHere(target.closest && target.closest('a[href]')) && !msg.leave && globalThis.__skybreakTyped && globalThis.__skybreakTyped(2)) {
       throw new PageError('would_lose', 'Something typed on this page would be lost.');
+    }
+
+    // Request the existing trusted click BEFORE dispatching any event. A synthetic
+    // click can focus the button or even submit an empty form on its own.
+    if (button === 0 && count === 1 && roleOf(el) === 'button' && signInPassword(el, nameOf(el, null))) {
+      throw new PageError('unsupported', 'Sign-in needs a trusted click.');
     }
 
     // Track whether the synthetic click produced any observable DOM, URL, focus, or control-state mutation, so the
@@ -1786,8 +1822,9 @@
   function secretFilled(root, depth, empty = false) {
     if (depth > 8) return false;
     for (const el of root.querySelectorAll('*')) {
-      if ((empty || el.value) && (el.localName === 'input' || el.localName === 'textarea')) {
-        if (!['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(el.type) && isSecretField(el)) return true;
+      if (el.localName === 'input' || el.localName === 'textarea') {
+        if (!['hidden', 'submit', 'button', 'checkbox', 'radio', 'image', 'reset'].includes(el.type) && isSecretField(el)
+            && (empty || el.matches(':autofill') || el.value)) return true;
         continue;
       }
       let inner = shadowOf(el);
@@ -2045,6 +2082,7 @@
     pointOf: (msg) => {
       const el = resolve(msg);
       if (isSecretField(el)) throw new PageError('password_field', 'Skybreak never uses password or card fields.');
+      if (isDisabled(el)) throw new PageError('disabled', 'That control is turned off (disabled).');
       ensureInView(el);
       const pt = pointFor(el, null);
       if (!pt) throw new PageError('not_visible', 'The element is covered or off screen.');

@@ -532,6 +532,7 @@ public actor TurnEngine {
         var budgetedSteps = 0
         var waitingMs: Double = 0
         var waitBudgetExhausted = false
+        var ongoing = EndOfJob.isOngoing(instruction)
         var lastEmptyStepFrame: FrameStateSnapshot?
         /// It said it was done with something still owed to the owner, and was asked once more.
         var askedAgain = false
@@ -598,6 +599,7 @@ public actor TurnEngine {
                 remindedOfPaste = false
                 request.take(news)
                 instruction = request.text
+                ongoing = EndOfJob.isOngoing(instruction)
                 for item in news { try? await memory.appendHistory(taskID: taskRecord.id, role: "user", text: item.said) }
                 // It is a new plan, so what was tried before doesn't count against it.
                 budgetedSteps = 0
@@ -638,7 +640,8 @@ public actor TurnEngine {
             request.seen()
             let awaitingPaste = await browser?.hasHeldText() == true
             let transfer = awaitingPaste ? "Text is held for this request. Check the destination and use a browser action with pasteHeld(). Leave it unsent unless asked to send." : nil
-            let memoryContext = [persistentMemoryContext, alreadyDone, step == 0 ? firstLook : nil, browser?.manual, transfer, changed, Spoken.answerLine(Spoken.speaking())]
+            let resume = ongoing && step > 0 ? "Recheck the current state against the whole request. Continue from the last completed step. If still pending, use wait again. Finish only at the requested endpoint." : nil
+            let memoryContext = [persistentMemoryContext, alreadyDone, step == 0 ? firstLook : nil, browser?.manual, transfer, changed, resume, Spoken.answerLine(Spoken.speaking())]
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
 
             let context = TurnContext(
@@ -669,7 +672,7 @@ public actor TurnEngine {
             activeStreamState = streamState
             let bookSoFar = book, saidNo = !denied.isEmpty
             let decideStartMs = MonotonicClock.nowMs()
-            let decision: ModelDecision
+            var decision: ModelDecision
             let said = request.said
             let deciding = Task { [weak self, provider] in
                 try await provider.decideStreaming(context: context) { [weak self] chunk in
@@ -738,6 +741,15 @@ public actor TurnEngine {
                 continue
             }
 
+            // A description of waiting doesn't schedule another look. Use the
+            // normal bounded wait path, without speaking or saving a false ending.
+            if decision.unread == nil, decision.annotations.isEmpty, decision.actions.allSatisfy({ $0.kind == .finish }),
+               EndOfJob.isWaiting(decision.spokenReply, for: instruction)
+                || ongoing && decision.needsVerification && decision.spokenReply.isEmpty {
+                decision = ModelDecision(spokenReply: "", actions: [
+                    DesktopAction(kind: .wait, durationMs: Int(max(10, min(config.progressPollMs, 5_000))), reason: "Waiting for a change")
+                ], needsVerification: true, done: false, usage: decision.usage)
+            }
             // A step that only waits on a long-running operation spends the wait budget instead of the step budget.
             let plannedActions = decision.actions.prefix { $0.kind != .finish }
             if !plannedActions.isEmpty && plannedActions.allSatisfy({ $0.kind == .wait }) {
@@ -762,7 +774,7 @@ public actor TurnEngine {
             }
 
             // "Done", without a step for what the owner just said. Asked once more, before a word of it is shown or spoken.
-            if let inbox, let owed = inbox.owed, !inbox.hasNews, decision.done, !decision.needsVerification, decision.annotations.isEmpty,
+            if let inbox, let owed = inbox.owed, !inbox.hasNews, !stepWasWaiting, decision.done, !decision.needsVerification, decision.annotations.isEmpty,
                decision.actions.allSatisfy({ $0.kind == .finish || $0.kind == .wait }) {
                 let words = decision.spokenReply.trimmingCharacters(in: .whitespacesAndNewlines)
                 if words.isEmpty ? !inbox.owesAStep && TurnTaking.onlyHoldsBack(owed) : !inbox.owesAStep && TurnTaking.answersDo(owed) || TurnTaking.isQuestion(words) {
@@ -1448,6 +1460,9 @@ public actor TurnEngine {
             }
 
             let stepCompletedCleanly = !needsReobserveDueToStale && !needsReplanAfterAction
+            // The model chose these steps before seeing their effect. A wait or
+            // a move in an ongoing task must be followed by a fresh observation.
+            if stepWasWaiting || ongoing && executedAnyStepAction { continue }
             if decision.done && !decision.needsVerification && stepCompletedCleanly && !waitBudgetSpentInStep {
                 if awaitingPaste, await browser?.hasHeldText() == true { continue }
                 if changedNothing, !refusedDone, budgetedSteps + 1 < config.maxStepsPerTurn {

@@ -180,6 +180,9 @@ public struct PageLaneLimits: Sendable {
     /// How long a watch goes on when the model names no time, and the most it can name.
     public var watchSeconds: Double = 60
     public var mostWatchSeconds: Double = 300
+    /// Local observations between model calls when the next step depends on a change.
+    public var pollMs: Double = 250
+    public var recheckMs: Double = 10_000
     /// A watch that only finds what it did already, or can't get what it needs, says so after this.
     public var stuckMs: Double = 10_000
     /// A long list, page after page. It shows how far it is, and can be stopped at any time.
@@ -364,7 +367,7 @@ public struct PageLane: Sendable {
                     pointed: PointedAt? = nil) async -> PageLaneResult {
         let task = TaskRequest(request, said: said)
         var before: [String] = []
-        if done.isEmpty, !Chore.isMultiStep(task.text), let kept, !inbox.hasNews, kept.mayFit(task.text) {
+        if done.isEmpty, !Chore.isMultiStep(task.text), !EndOfJob.isOngoing(task.text), let kept, !inbox.hasNews, kept.mayFit(task.text) {
             await hands.hear(task.said)
             switch await again(task.text, kept) {
             case .over(let result):
@@ -530,6 +533,11 @@ public struct PageLane: Sendable {
         /// Pages that go on saying they load, and how often "there is nothing" was checked.
         var endless: Set<String> = []
         var checked = 0
+        var waitFrom: PageSnapshot?
+        var waitingMs = 0.0
+        var resumedAt = 0
+        var followUp = ""
+        var ongoing = EndOfJob.isOngoing(task.text)
         await hands.hear(task.said)
 
         while true {
@@ -544,6 +552,9 @@ public struct PageLane: Sendable {
                 if news.contains(where: \.changesRequest) { await hands.changedRequest() }
                 remindedAt = nil
                 task.take(news)
+                ongoing = EndOfJob.isOngoing(task.text)
+                waitFrom = nil
+                followUp = ""
                 await hands.hear(task.said)
                 askedAgain = false
                 left = limits.rounds
@@ -559,10 +570,32 @@ public struct PageLane: Sendable {
             async let list = all.contains("tab") || all.contains("tabs") || chore || transfer ? (try? await hands.tabs()) : nil
             var page = Self.nowhere
             var unreadable = false
+            var unchangedAfterWait = false
             if !onlyTabs {
                 do {
-                    if looks > 0 { await reads("Reading the page") }
-                    page = try await hands.look(textChars: Self.textChars(for: task), first: looks == 0)
+                    if let previous = waitFrom {
+                        waitFrom = nil
+                        let remaining = limits.mostWatchSeconds * 1_000 - waitingMs
+                        guard remaining > 0 else { return .ended(Self.waitLimit, steps: steps) }
+                        let began = MonotonicClock.nowMs()
+                        page = try await waitForChange(from: previous, textChars: Self.textChars(for: task), remaining: remaining)
+                        waitingMs += MonotonicClock.nowMs() - began
+                        if Task.isCancelled { return .stopped }
+                        if inbox.hasNews { continue }
+                        unchangedAfterWait = page.looksLike(previous) && page.busy == previous.busy
+                        if unchangedAfterWait && waitingMs >= limits.mostWatchSeconds * 1_000 { return .ended(Self.waitLimit, steps: steps) }
+                        // Identical turns can recur without a new URL or a new button.
+                        // Renew only after both an action and a change while waiting.
+                        if !unchangedAfterWait, steps.count > resumedAt {
+                            resumedAt = steps.count
+                            left = max(left, limits.rounds - 1)
+                        }
+                        followUp = (unchangedAfterWait ? "The page is unchanged. " : "The page changed. ")
+                            + "Check the requested condition now. Continue if ready, otherwise use wait again. Don't repeat completed steps.\n"
+                    } else {
+                        if looks > 0 { await reads("Reading the page") }
+                        page = try await hands.look(textChars: Self.textChars(for: task), first: looks == 0)
+                    }
                     if page.busy, looks > 0, !endless.contains(page.docID) {
                         page = await filled(page, textChars: Self.textChars(for: task))
                         if page.busy { endless.insert(page.docID) }
@@ -592,7 +625,7 @@ public struct PageLane: Sendable {
                     inbox.paid()
                 }
                 // A big copy or a paste works on a page that draws itself too.
-                if page.needsPicture, !LookUp.isAboutTheWorld(task.text), !TabTalk.isAboutTabs(task.text), !Chore.sounds(task.text), !Chore.goesOn(task.text),
+                if page.needsPicture, !LookUp.isAboutTheWorld(task.text), !TabTalk.isAboutTabs(task.text), ongoing || !Chore.sounds(task.text) && !Chore.goesOn(task.text),
                    !(PaintedWriting.takesWords(page.url) && PaintedWriting.sounds(task.text)) { return .handOver(.needsPicture, steps: steps, page: page) }
             }
 
@@ -600,11 +633,13 @@ public struct PageLane: Sendable {
             let maybe = unclear && looks == 0 && news.isEmpty
             let prompt = Self.prompt(task, looks: looks, page: page, tabs: tabs, history: history, talk: talk, id: id, owed: inbox.owed, saidDone: askedAgain, unclear: maybe,
                                      pointed: looks == 0 ? Self.pointedID(pointed, for: task, on: page) : nil, notes: await notesHere(page),
-                                     progress: await hands.progress.reminder)
+                                     progress: await hands.progress.reminder + followUp)
+            followUp = ""
             looks += 1
             task.seen()
             var parser = ActionParser()
             let answersBefore = answers.count
+            let stepsBefore = made.count
             var answer: String?
             /// What a script told the person. That is said, whatever comes after it.
             var told: String?
@@ -614,6 +649,7 @@ public struct PageLane: Sendable {
             var cursorMoved = false
             var lookAgain = false
             var finished = false
+            var wantsWait = false
             var hiccup: String?
             var noted = false
             /// The owner said something: steps that were planned but not done are dropped.
@@ -661,6 +697,10 @@ public struct PageLane: Sendable {
                 for line in lines {
                     if Task.isCancelled { return .stopped }
                     if inbox.hasNews { newWords = true; break reading }
+                    if case .wait = line {
+                        wantsWait = true
+                        break reading
+                    }
                     guard case .action(let action) = line else {
                         hiccup = "a line you wrote was not a complete step"
                         lookAgain = true
@@ -741,6 +781,15 @@ public struct PageLane: Sendable {
                         }
                         history.append(label)
                         noEffect = nil
+                        if case .click(let id) = action, page.element(id)?.signIn == true {
+                            // A trusted click confirms dispatch, not authentication.
+                            isTidy = false
+                            inbox.paid()
+                            followUp = "Sign-in was clicked once. Verify the result before continuing. If still blocked, ask the person to finish in Chrome. Do not submit again.\n"
+                            lookAgain = true
+                            left = max(left, 1)
+                            break reading
+                        }
                         if case .inApp(.go) = action { onlyWent = steps.count == 1 } else { onlyWent = false }
                         made.append(KeptSteps.Made(action: action, page: page))
                         if Self.counts(action, for: inbox.owed) { inbox.paid() }
@@ -794,7 +843,26 @@ public struct PageLane: Sendable {
             tries = 0
             if didSomething { headway.look(Self.place(page, after: steps.last)) }
             let spoke = [told, answer].compactMap { $0 }.joined(separator: " ")
+            if wantsWait || !lookAgain && (EndOfJob.isWaiting(spoke, for: task.text) || unchangedAfterWait && finished && !didSomething && spoke.isEmpty) {
+                guard !page.docID.isEmpty, !page.needsPicture else { return .handOver(.needsPicture, steps: steps, page: lastPage) }
+                if looks >= limits.mostLooks { return .ended(Self.waitLimit, steps: steps) }
+                // Discard the rest of the old plan. A wait is neither an action nor a failure.
+                answers.removeLast(answers.count - answersBefore)
+                waitFrom = page
+                ongoing = true
+                isTidy = false
+                failures = 0
+                left = didSomething ? max(left, 1) : left + 1
+                continue
+            }
             if !lookAgain, finished || (!spoke.isEmpty && !didSomething) {
+                // A script can run a watch and check the result itself. A direct
+                // move can't have been checked in the answer that chose it.
+                if ongoing, made.count > stepsBefore, !TurnTaking.isQuestion(spoke), !EndOfJob.givesUp(spoke) {
+                    isTidy = false
+                    followUp = "Check the result of the last step against the full request. Continue from here or use wait if it isn't time yet.\n"
+                    continue
+                }
                 // "I see no results" about a page that is still being filled is no answer. It is looked at until there is something else to see.
                 if checked < 3, !steps.isEmpty || page.busy, !page.docID.isEmpty, EndOfJob.foundNothing(spoke) {
                     checked += 1
@@ -808,9 +876,21 @@ public struct PageLane: Sendable {
                         continue
                     }
                 }
+                // A slow sign-in can still show the old form. Give it a chance
+                // to leave, but never turn an unchanged form into success.
+                let progress = await hands.progress
+                if !didSomething, progress.signInDocument == page.docID, page.elements.contains(where: { $0.signIn == true }),
+                   !TurnTaking.isQuestion(spoke), !EndOfJob.givesUp(spoke) {
+                    let changed = await hasMore(than: page, textChars: Self.textChars(for: task))
+                    if Task.isCancelled { return .stopped }
+                    if changed || inbox.hasNews {
+                        left = max(left, 1)
+                        continue
+                    }
+                    return .ended("Chrome still shows the sign-in form. Please finish signing in there.", steps: steps)
+                }
                 // Don't accept a premature "done", even when it is accompanied by a success claim.
                 // Preserve real questions and explanations. A repeated claim with no progress goes to the next model.
-                let progress = await hands.progress
                 if !inbox.hasNews, answers.isEmpty || progress.held != nil, !TurnTaking.isQuestion(spoke), !EndOfJob.givesUp(spoke), !EndOfJob.foundNothing(spoke),
                    let missing = progress.unfinished(task.text, answered: !spoke.isEmpty) {
                     guard remindedAt != steps.count else { return .handOver(.tooHard, steps: steps, page: lastPage) }
@@ -875,7 +955,7 @@ public struct PageLane: Sendable {
                 if let answer, !answers.contains(where: { $0.contains(answer) }) { answers.append(answer) }
                 // Something said at the last moment is still part of it.
                 guard inbox.close() else { continue }
-                if isTidy, answers.isEmpty, !transfer, Chore.lastStep(task.text) == nil { kept?.learn(task.text, made, script: script) }
+                if isTidy, !ongoing, answers.isEmpty, !transfer, Chore.lastStep(task.text) == nil { kept?.learn(task.text, made, script: script) }
                 return .worked(answer: answers.isEmpty ? nil : answers.joined(separator: " "), steps: steps)
             }
             if let answer { history.append("You wanted to say: \(answer). That wasn't said yet") }
@@ -892,6 +972,23 @@ public struct PageLane: Sendable {
             if failures >= limits.failures { return .handOver(.twoFailures, steps: steps, page: lastPage) }
         }
         return .handOver(.tooHard, steps: steps, page: lastPage)
+    }
+
+    private static let waitLimit = "I stopped waiting before I could confirm the result."
+
+    /// No second model, timer task or detached action. Return the snapshot that
+    /// triggered the wake-up, even if the change was brief.
+    private func waitForChange(from seen: PageSnapshot, textChars: Int, remaining: Double) async throws -> PageSnapshot {
+        await reads("Waiting for a change")
+        let end = MonotonicClock.nowMs() + min(limits.recheckMs, remaining)
+        var now = seen
+        repeat {
+            try await Task.sleep(for: .milliseconds(max(1, min(limits.pollMs, end - MonotonicClock.nowMs()))))
+            if inbox.hasNews { break }
+            now = try await hands.look(textChars: textChars, first: false)
+            if now.busy != seen.busy || !now.looksLike(seen) { break }
+        } while !inbox.hasNews && MonotonicClock.nowMs() < end
+        return now
     }
 
     /// The page once it no longer says that it is loading, or as far as it is by then.

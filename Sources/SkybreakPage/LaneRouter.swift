@@ -73,7 +73,7 @@ public enum LaneRouter {
 
     /// `triedInstant`: the exact command turned out not to be possible (no such app, no such button).
     public static func route(_ request: String, in context: RouteContext, triedInstant: Bool = false) -> Route {
-        if !triedInstant, !Chore.isMultiStep(request), isExactCommand(request, in: context) { return Route(.instant, .exactCommand) }
+        if !triedInstant, !Chore.isMultiStep(request), !EndOfJob.isOngoing(request), isExactCommand(request, in: context) { return Route(.instant, .exactCommand) }
         // Tabs need no page and no screenshot, whatever is in front.
         if context.browserReachable, TabTalk.isAboutTabs(request), !Chore.transfersText(request) {
             let words = PageRisk.words(request)

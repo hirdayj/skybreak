@@ -1,3 +1,4 @@
+import CloudglideCore
 import Foundation
 
 /// A request that sounds like a lot of small steps, or like waiting for something and reacting.
@@ -18,7 +19,7 @@ public enum Chore {
         let words = PageRisk.words(request)
         let line = " " + words.joined(separator: " ") + " "
         func has(_ list: [String]) -> Bool { list.contains { line.contains(" " + $0 + " ") } }
-        if transfersText(words) || has(reacts) || has(plays) && has(games) { return true }
+        if transfersText(words) || EndOfJob.isOngoing(request) || has(reacts) || has(plays) && has(games) { return true }
         // A question about the page in front is one look, whatever it asks for.
         if asks.contains(words.first ?? "") { return false }
         // A whole lot of things, and something to do with each. "Show all the mugs" is one click.

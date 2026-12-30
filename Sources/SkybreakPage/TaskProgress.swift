@@ -13,11 +13,15 @@ struct TaskProgress: Sendable {
     var actions = 0
     var lastWasTravel = false
     var clicked = false
+    var signInDocument: String?
 
     mutating func record(_ action: PageAction, on page: PageSnapshot) {
         actions += 1
         lastWasTravel = BrowserHands.leavesPage(action)
-        if case .click = action { clicked = true }
+        if case .click(let id) = action {
+            clicked = true
+            if page.element(id)?.signIn == true { signInDocument = page.docID }
+        }
         if case .type(let id, let text) = action, !text.isEmpty, let field = page.element(id), field.isTextField, !field.isSearch {
             if let held, held.text != text { return }
             wrote = true

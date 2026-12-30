@@ -210,6 +210,8 @@ public actor BrowserHands {
         if inbox?.holdsFinal == true, !step.isPutRight(on: page), let no = await mayGoOn() { return no }
         let action = Self.forApp(step, page)
         switch action {
+        case .click(let id) where page.element(id)?.signIn == true && progress.signInDocument == page.docID:
+            return .refusedByPage("Sign-in was already submitted. Check the result or ask the person to finish in Chrome.")
         case .closeTab(let id): return await close([id])
         case .closeTabs(let ids): return await close(ids)
         case .openTabs(let addresses): return await open(addresses, on: page)

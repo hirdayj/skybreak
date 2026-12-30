@@ -1279,7 +1279,49 @@ private func testRealBrowser(_ base: String) async throws {
     try await realWatch(browser, base)
     try await realTransfer(browser, base)
     try await realCollect(browser, base)
+    try await realSignIn(browser, base)
+    try await realTurns(browser, base)
     print("  Real browser, 10 rounds: read a page \(middle(reads)), click \(middle(acts)), type and search \(middle(whole))")
+}
+
+/// The button stays clickable throughout. Only the text tells whose turn it is.
+private func realTurns(_ browser: ExtensionPageBrowser, _ base: String) async throws {
+    struct Player: QuickModel {
+        let name = "Scripted player"
+        func reply(to prompt: QuickPrompt) -> AsyncThrowingStream<String, Error> {
+            let page = prompt.look?.page
+            let text = page?.text ?? ""
+            let answer: String
+            if text.contains("Other player") { answer = "wait\ndone\n" }
+            else if text.contains("Finished three moves") { answer = "done\n" }
+            else if let button = page?.elements.first(where: { $0.role == "button" }) { answer = "click \(button.id)\ndone\n" }
+            else { answer = "too_hard\n" }
+            return AsyncThrowingStream { $0.yield(answer); $0.finish() }
+        }
+    }
+    let tabs = try await browser.openTabs([ClosedTab(id: -1, url: base + "/turns.html", title: "")], front: true)
+    await browser.settle()
+    var limits = PageLaneLimits()
+    limits.mostWatchSeconds = 8
+    let lane = PageLane(browser: browser, model: Player(), limits: limits, ask: { _ in false })
+    let result = await lane.run("Play this game until it finishes")
+    guard case .worked(_, let steps) = result, steps.count == 4 else { throw TestFailure(message: "Turns ended as \(result)") }
+    try expect(try await browser.read(textChars: 1_000).text.contains("Finished three moves"), "A turn was missed or played early")
+    _ = try await browser.closeTabs(tabs)
+    print("  Chromium waited through three turns and made three moves")
+}
+
+private func realSignIn(_ browser: ExtensionPageBrowser, _ base: String) async throws {
+    let tabs = try await browser.openTabs([ClosedTab(id: -1, url: base + "/sign-in.html", title: "")], front: true)
+    await browser.settle()
+    let login = try await browser.read(textChars: 1_000)
+    guard let button = login.elements.first(where: { $0.signIn == true }) else { throw TestFailure(message: "Missing sign-in button") }
+    try expectEqual(login.elements.filter(\.isTextField).count, 1)
+    _ = try await browser.perform(.click(id: button.id), on: login)
+    let result = try await browser.read(textChars: 1_000)
+    try expect(result.text.contains("Signed in after 1 click"), "The first click must be trusted and must run only once")
+    _ = try await browser.closeTabs(tabs)
+    print("  Chromium accepted one trusted sign-in click")
 }
 
 /// Twenty real tabs, closed by a real script from this Mac's JavaScript, with a page in front that never stops changing.

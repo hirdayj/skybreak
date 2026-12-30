@@ -2,6 +2,29 @@ import Foundation
 
 /// Whether what a model says can be the end of a job. "I'll have to find it again" is work, not an answer.
 public enum EndOfJob {
+    /// Jobs where doing the next part can depend on somebody or something else.
+    /// A question about the current state only needs an answer.
+    public static func isOngoing(_ request: String) -> Bool {
+        let words = TurnTaking.words(request)
+        guard let first = words.first,
+              !["what", "what's", "who", "whose", "where", "why", "how", "is", "are", "does", "did", "should", "type", "write", "say"].contains(first) else { return false }
+        let line = " " + words.joined(separator: " ") + " "
+        if [" don't wait ", " do not wait ", " stop waiting ", " without waiting ", " keep playing video "].contains(where: line.contains) { return false }
+        return [" wait for ", " until ", " as soon as ", " whenever ", " every time ", " each turn ", " keep going ", " keep playing ", " keep checking ", " take turns ", " when it's ", " when it is "].contains(where: line.contains)
+            || words.contains("play") && words.contains { ["game", "match", "round", "rounds", "turn", "turns"].contains($0) }
+    }
+
+    /// Recover when a model describes the wait instead of scheduling another look.
+    public static func isWaiting(_ reply: String, for request: String) -> Bool {
+        guard !reply.isEmpty, !TurnTaking.isQuestion(reply), !givesUp(reply) else { return false }
+        // Also catch a named activity whose title gives no hint about turns.
+        guard isOngoing(request) || TurnTaking.words(request).first == "play" else { return false }
+        let plain = reply.lowercased().replacingOccurrences(of: "’", with: "'")
+        guard !["waiting for you to", "waiting for your approval", "need you to", "timed out", "stopped waiting"].contains(where: plain.contains),
+              let line = plain.split(whereSeparator: { ".!?\n".contains($0) }).last(where: { $0.contains(where: \.isLetter) }) else { return false }
+        return String(line).range(of: #"\b(?:(?:i'll|i will|let me|need to|have to) (?:keep )?wait|(?:still )?waiting(?: (?:for|until|on)|$)|not (?:yet )?(?:my|our|your) turn|(?:someone|somebody) else's turn|(?:still|currently) (?:pending|in progress|loading))\b"#, options: .regularExpression) != nil
+    }
+
     /// It announces something that then has to happen. Only its last sentence counts.
     public static func isPromise(_ reply: String) -> Bool {
         guard !TurnTaking.isQuestion(reply) else { return false }

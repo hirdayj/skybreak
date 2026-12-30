@@ -79,6 +79,25 @@ test('real keys reach a page that draws its own text, and a picture of the tab',
   await t.app.ask('letGo');
 });
 
+test('sign-in gets one trusted click, and hovering cannot swap its target', async () => {
+  const login = async () => {
+    await t.page.goto(t.base + '/sign-in.html');
+    const snap = await t.app.ask('snapshot', {});
+    const button = snap.elements.find((e) => e.signIn);
+    return { tabId: snap.tab.id, docId: snap.docId, id: button.id, name: button.name };
+  };
+  const first = await login();
+  assert.equal((await t.app.ask('click', first)).real, true);
+  assert.equal(await t.page.textContent('#result'), 'Signed in after 1 click');
+  const next = await login();
+  await t.page.mouse.move(600, 600);
+  await t.page.locator('button').evaluate((button) => {
+    button.addEventListener('mouseenter', () => { button.textContent = 'Another action'; });
+  });
+  await fails(t.app.ask('click', next), 'stale_element');
+  assert.equal(await t.page.textContent('#result'), 'Waiting');
+});
+
 test('a button that ignores the helper gets a real click', async () => {
   await t.page.goto(`${t.base}/canvas.html`);
   const snap = await t.app.ask('snapshot', { maxElements: 50 });

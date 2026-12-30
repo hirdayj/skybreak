@@ -210,6 +210,40 @@ function createHarness(buildTree, { modelContext = null, execCommandResult = fal
   return { agent: sandbox.__skybreakPageAgent, doc, win };
 }
 
+test('sign-in uses a trusted first click without reading or exporting autofilled credentials', () => {
+  let clicks = 0;
+  const { agent } = createHarness((body) => {
+    const form = body.appendChild(new MockElement('form'));
+    const field = (type, top) => {
+      const input = form.appendChild(new MockElement('input', { type }, { rect: { left: 10, top, width: 120, height: 30 } }));
+      input.type = type;
+      input.form = form;
+      input.matches = (selector) => selector === ':autofill' || selector === '*';
+      Object.defineProperty(input, 'value', { get() { throw new Error('read an autofilled value'); } });
+      return input;
+    };
+    const name = field('text', 50), password = field('password', 100);
+    const button = form.appendChild(new MockElement('button', {}, {
+      innerText: 'Sign in', rect: { left: 10, top: 150, width: 100, height: 30 }, onClick: () => clicks++
+    }));
+    button.type = 'submit';
+    button.form = form;
+    form.elements = [name, password, button];
+  });
+  const snap = agent.snapshot({});
+  assert.equal(snap.elements.length, 2);
+  const button = snap.elements.find((e) => e.signIn);
+  assert.equal(button.name, 'Sign in');
+  assert.equal(button.autofilled, true);
+  assert.equal(snap.elements.find((e) => e.role === 'textbox').value, undefined);
+  assert.equal(agent.commands.secrets({}).filled, true);
+  const ref = { id: button.id, docId: agent.docId, name: button.name };
+  assert.throws(() => agent.click(ref), { code: 'unsupported' });
+  assert.equal(clicks, 0);
+  assert.ok(agent.commands.pointOf(ref).point);
+  assert.throws(() => agent.commands.pointOf({ ...ref, name: 'Buy now' }), { code: 'stale_element' });
+});
+
 test('modal/dialog controls are ordered before nav/body and survive tight maxElements cap', () => {
   const { agent } = createHarness((body) => {
     const nav = body.appendChild(new MockElement('nav', {}, { rect: { left: 0, top: 0, width: 1200, height: 60 } }));

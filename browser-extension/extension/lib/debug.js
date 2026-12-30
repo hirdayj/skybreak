@@ -263,10 +263,10 @@ export class PageDebugger {
   async which(tabId) { return (await this.#send(tabId, 'Runtime.evaluate', { expression: 'performance.timeOrigin', returnByValue: true, throwOnSideEffect: true })).result.value; }
 
   /** Only to the spot. The page then draws once more before the press. */
-  async move(tabId, [x, y]) {
+  async move(tabId, [x, y], { force = false } = {}) {
     const entry = this.#attached.get(tabId);
     // It is there already, as in a game with one big button.
-    if (entry && entry.at === `${x},${y}`) return;
+    if (!force && entry && entry.at === `${x},${y}`) return;
     await this.#send(tabId, 'Input.dispatchMouseEvent', { x, y, type: 'mouseMoved', button: 'none', pointerType: 'mouse' });
     const now = this.#attached.get(tabId);
     if (now) now.at = `${x},${y}`;

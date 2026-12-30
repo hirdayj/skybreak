@@ -1198,6 +1198,26 @@ public enum TurnEngineReliabilityTests {
     }
 
     private static func testLongRunningOperationKeepsWaitingUntilVerified() async throws {
+        // A promise, a wait marked done and a move marked done all need another
+        // look. Only the last observation establishes the requested outcome.
+        do {
+            let store = try MemoryStore(databasePath: ":memory:")
+            let desktop = LongExportDesktop(requiredTicks: 2)
+            let provider = RecordingContextProvider(decisions: [
+                ModelDecision(spokenReply: "", actions: [DesktopAction(kind: .click, x: 600, y: 400, reason: "Click Export")], done: true),
+                ModelDecision(spokenReply: "I'm waiting for the export.", done: true),
+                ModelDecision(spokenReply: "", actions: [DesktopAction(kind: .wait, durationMs: 10, reason: "Check again")], done: true),
+                ModelDecision(spokenReply: "Export finished.", done: true)
+            ])
+            let engine = TurnEngine(provider: provider, screen: desktop, desktop: desktop, memory: store,
+                                    config: TurnEngineConfig(maxStepsPerTurn: 3, verificationSettleMs: 0, maxWaitPerTurnMs: 3_000, progressPollMs: 10))
+            let result = await engine.submitInstruction("Start the export and wait for it to finish")
+            try check(result.succeeded)
+            try checkEqual(result.finalReply, "Export finished.")
+            try checkEqual(await desktop.executedKinds, [.click, .wait, .wait])
+            try checkEqual(await provider.callCount, 4)
+        }
+
         // Subcase A: Repeated `wait` on a static "Exporting" screen is progress, not a duplicate loop,
         // and does not consume the action step budget.
         do {

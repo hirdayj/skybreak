@@ -26,6 +26,10 @@ var skybreakPageTests: [(String, () async throws -> Void)] { [
     ("Words said during a task join it", testWordsJoinTheTask),
     ("What was added or changed really happens, or it isn't done", testChangesReallyHappen),
     ("A click that did nothing is not done", testClicksThatDoNothing),
+    ("A sign-in is checked without a second submission", testSignInClick),
+    ("Long work keeps going while it makes progress", testLongWork),
+    ("A wait rechecks the page and resumes on the right turn", testWaitingForTurns),
+    ("Waiting stops for a correction, cancellation or timeout", testWaitingStops),
     ("Nothing is missing while the page is still loading", testWaitsForTheResults),
     ("A head start on what is certain", testHeadStart),
     ("Open it here, no, there", testOpenRequests),
@@ -957,6 +961,84 @@ func testChangesReallyHappen() async throws {
     _ = session.next(QuickPrompt(system: "", user: "", continues: false, look: QuickLook(request: cheapest, added: nil, page: shop, tabs: [], history: [], talk: talk, id: 1)))
     let next = session.next(QuickPrompt(system: "", user: "", continues: true, look: QuickLook(request: both, added: said, page: shop, tabs: [], history: ["Click"], talk: talk, id: 1)))
     try expect(next.contains("was dropped"), next)
+}
+
+private func testSignInClick() async throws {
+    var signIn = PageElement(id: "e1", role: "button", name: "Sign in", submits: true, form: "form")
+    signIn.signIn = true
+    signIn.autofilled = true
+    let login = page([signIn]), browser = FakeBrowser([login, login, page([], text: "Welcome back")])
+    let model = FakeModel([["click e1\ndone\n"], ["click e1\ndone\n"], ["say \"Signed in.\"\ndone\n"]])
+    let result = await lane(browser, model).run("Sign in")
+    guard case .worked(let answer, _) = result else { throw TestFailure(message: "\(result)") }
+    try expectEqual(answer, "Signed in.")
+    try expectEqual(await browser.done, [.click(id: "e1")])
+    try expect(model.prompts[0].user.contains("(autofilled)"))
+    try expect(model.prompts[1].user.contains("Do not submit again"))
+    let blocked = FakeBrowser([login])
+    var limits = PageLaneLimits()
+    limits.emptyMs = 0
+    let claim = FakeModel([["click e1\ndone\n"], ["say \"Signed in.\"\ndone\n"]])
+    let refused = await PageLane(browser: blocked, model: claim, limits: limits, ask: { _ in true }).run("Sign in")
+    guard case .ended(let why, _) = refused, why.contains("sign-in form") else { throw TestFailure(message: "\(refused)") }
+    try expectEqual(await blocked.done, [.click(id: "e1")])
+}
+
+private func testWaitingForTurns() async throws {
+    try expectEqual(all(["wa", "it\nwait()\nwait later\n"]), [.wait, .wait, .unreadable])
+    try expect(Chore.isLong("Wait for your turn"))
+    try expect(!EndOfJob.isWaiting("Waiting for the next player.", for: "Whose turn is it?"))
+    try expect(!EndOfJob.isWaiting("Which side am I waiting for?", for: "Play a game"))
+    try expect(EndOfJob.isWaiting("I'm waiting for our turn.", for: "Play Marble Rally"))
+    try expect(!EndOfJob.isWaiting("I was waiting for the timer. It finished.", for: "Wait for the timer"))
+    let waiting = page([], text: "Another player is moving")
+    let ready = page([element("e1", "button", "Move")], text: "Your turn")
+    let over = page([], text: "Match complete")
+    let browser = FakeBrowser([waiting, waiting, waiting, ready, waiting, waiting, ready, over])
+    let model = FakeModel([["say \"It's not my turn yet.\"\ndone\n"], ["click e1\ndone\n"],
+                           ["wait\nclick e1\ndone\n"], ["click e1\ndone\n"], ["say \"Match complete.\"\ndone\n"]])
+    var limits = PageLaneLimits()
+    limits.pollMs = 1
+    limits.rounds = 2
+    let result = await PageLane(browser: browser, model: model, limits: limits, ask: { _ in true }).run("Play this game")
+    guard case .worked(let answer, let steps) = result, steps.count == 2, answer == "Match complete." else { throw TestFailure(message: "\(result)") }
+    try expectEqual(await browser.done, [.click(id: "e1"), .click(id: "e1")])
+    try expectEqual(model.prompts.count, 5)
+    try expectEqual(model.prompts.compactMap { $0.look?.page.text }, [waiting.text, ready.text, waiting.text, ready.text, over.text])
+    try expect(model.prompts[1].user.contains("Check the requested condition"))
+    let status = FakeModel([["say \"Waiting for the next player.\"\ndone\n"]])
+    guard case .worked = await lane(FakeBrowser([waiting]), status).run("Whose turn is it?") else { throw TestFailure(message: "A status question should finish immediately") }
+    try expectEqual(status.prompts.count, 1)
+}
+
+private func testWaitingStops() async throws {
+    var limits = PageLaneLimits()
+    limits.pollMs = 1
+    limits.mostWatchSeconds = 0.05
+    let request = "Wait for the next turn"
+    let browser = FakeBrowser([shop]), model = FakeModel([["wait\nclick e5\n"]])
+    let timeout = await PageLane(browser: browser, model: model, limits: limits, ask: { _ in true }).run(request)
+    guard case .ended(let why, _) = timeout, why.contains("stopped waiting") else { throw TestFailure(message: "\(timeout)") }
+    try expectEqual(await browser.done, [])
+    try expectEqual(model.prompts.count, 1)
+
+    limits.mostWatchSeconds = 5
+    let changed = FakeBrowser([shop]), inbox = TaskInbox()
+    await changed.onEach { if $0 == .read(2) { _ = inbox.post(.init(.change("Click Red mug"), said: "Click Red mug")) } }
+    let next = FakeModel([["wait\nclick e5\n"], ["click e4\ndone\n"]])
+    let corrected = await PageLane(browser: changed, model: next, limits: limits, inbox: inbox, ask: { _ in true }).run(request)
+    guard case .worked = corrected else { throw TestFailure(message: "\(corrected)") }
+    try expectEqual(await changed.done, [.click(id: "e4")])
+    let stopped = FakeBrowser([shop])
+    let job = PageLane(browser: stopped, model: FakeModel([["wait\nclick e5\n"]]), limits: limits, ask: { _ in true })
+    let task = Task { await job.run(request) }
+    for _ in 0..<1_000 {
+        if await stopped.reads >= 2 { break }
+        try await Task.sleep(for: .milliseconds(1))
+    }
+    task.cancel()
+    try expectEqual(await task.value, .stopped)
+    try expectEqual(await stopped.done, [])
 }
 
 func testLongWork() async throws {
