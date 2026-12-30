@@ -759,6 +759,25 @@ public actor TurnEngine {
                     return await unfinished(Self.stillWaitingReply)
                 }
                 stepWasWaiting = true
+                // An animation can finish during inference. Recheck locally until
+                // the view changes and settles, without sending intermediate images.
+                if ongoing, EndOfJob.isInteractive(instruction), plannedActions.count == 1,
+                   decision.spokenReply.isEmpty, decision.annotations.isEmpty,
+                   TurnTaking.words(instruction).allSatisfy({ !["second", "seconds", "minute", "minutes"].contains($0) }) {
+                    let interval = min(5_000, max(1_000, Double(plannedActions.first?.durationMs ?? 1_000)))
+                    await emit(.modelDecision(decision, latencyMs: decideMs))
+                    let began = MonotonicClock.nowMs()
+                    await setState(.verifying)
+                    nextLook = await interactiveChange(from: currentFrameSnapshot, within: min(interval, remainingWaitMs),
+                                                       slower: waitingMs > Self.slowWaitAfterMs, epoch: epoch, inbox: inbox)
+                    if isCancelled(epoch: epoch) { return cancelled() }
+                    if inbox?.hasNews == true { nextLook = nil; continue }
+                    let outcome = ActionOutcome(actionID: plannedActions[0].id, kind: .wait, succeeded: true,
+                        detail: "Checked for the next prompt. Verify the latest view before acting.", durationMs: MonotonicClock.nowMs() - began)
+                    allOutcomes.append(outcome)
+                    await emit(.actionCompleted(outcome))
+                    continue
+                }
                 // Each look costs a picture. After a minute of waiting, fewer are enough.
                 if waitingMs > Self.slowWaitAfterMs { await rest(ms: Int(min(Self.slowWaitMs, remainingWaitMs / 2)), epoch: epoch, inbox: inbox) }
             }
@@ -1481,6 +1500,28 @@ public actor TurnEngine {
     }
 
     private static let slowWaitAfterMs = 60_000.0, slowWaitMs = 12_000.0
+
+    /// Keep only the last privacy-filtered frame. A blink or spinner should not
+    /// force another model call. A larger change needs two consistent samples.
+    private func interactiveChange(from before: FrameStateSnapshot, within ms: Double, slower: Bool,
+                                   epoch: UInt64, inbox: TaskInbox?) async -> ScreenFrame? {
+        let end = MonotonicClock.nowMs() + ms
+        var previous: FrameStateSnapshot?
+        var last: ScreenFrame?
+        while !isCancelled(epoch: epoch), inbox?.hasNews != true, MonotonicClock.nowMs() < end {
+            guard let now = try? await screen.captureFreshFrame() else { return nil }
+            last = now
+            let snap = FrameStateSnapshot(frame: now)
+            if snap.display != before.display || snap.frontmostBundleID != before.frontmostBundleID || snap.windowTitle != before.windowTitle { return now }
+            if !snap.isUnchanged(from: before, maxHashDelta: config.maxPreActionHashDelta) {
+                if let previous, snap.isStill(since: previous) { return now }
+                previous = snap
+            } else { previous = nil }
+            let pause = previous != nil ? 60.0 : (slower ? 300.0 : 120.0)
+            await rest(ms: max(1, Int(min(pause, end - MonotonicClock.nowMs()))), epoch: epoch, inbox: inbox)
+        }
+        return last
+    }
 
     /// Ends early when it is stopped, or when the owner says something.
     private func rest(ms: Int, epoch: UInt64, inbox: TaskInbox?) async {

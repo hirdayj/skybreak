@@ -274,6 +274,7 @@ extension CloudglideViewModel {
                 return
             }
             context.rightAfter = rightAfter
+            context.inCall = self?.hearing.inCall == true
             var sorted = await listener.sort(text, during: context)
             if typed, [.nothing, .unclear, .wait].contains(sorted.heard) { sorted = TaskListener.Sorted(heard: .next(text), byModel: false, ms: sorted.ms) }
             guard let self else { return }
@@ -442,13 +443,20 @@ extension CloudglideViewModel {
 
     /// "No, in my Chrome tab" right after "Open Discord", while it opens or once it has.
     private func correctsOpening(_ text: String, end: Double) -> Bool {
-        if let waiting = upNext.last, let better = OpenRequest.amend(waiting, with: text) {
-            upNext[upNext.count - 1] = better.line
+        func corrected(_ request: String, spoken: String?) -> String? {
+            if !hearing.inCall || wasCalled, let spoken, spoken == request,
+               let spelled = PageCommand.correctAddress(spoken, with: text) { return spelled }
+            return OpenRequest.amend(request, with: text)?.line
+        }
+        if let waiting = upNext.last, let better = corrected(waiting, spoken: saidFor[waiting] ?? waiting) {
+            upNext[upNext.count - 1] = better
             return true
         }
-        guard let before = working ? runningRequest : conversation.latest(within: 20_000), let better = OpenRequest.amend(before, with: text) else { return false }
+        let spoken = working || conversation.acceptsFollowUp() ? ownWords : nil
+        guard let before = working ? runningRequest : conversation.latest(within: 20_000),
+              let better = corrected(before, spoken: spoken) else { return false }
         if working { conversation.drop(conversationID) }
-        send(better.line, voiceMs: MonotonicClock.nowMs() - end, fromVoice: true)
+        send(better, voiceMs: MonotonicClock.nowMs() - end, fromVoice: true)
         return true
     }
 

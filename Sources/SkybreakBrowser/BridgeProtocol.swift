@@ -17,7 +17,7 @@ public enum BrowserBridgeProtocol {
 }
 
 public enum BridgeMethod: String, Sendable {
-    case hello, state, snapshot, click, type, select, scroll, hover, press
+    case hello, state, snapshot, pageChange, click, type, select, scroll, hover, press
     case tabs, switchTab, closeTab, back, forward, reload, waitSettled, openTab, search, visited
     case readText, focus, navigate, inspect
     // Many tabs in one call.

@@ -10,6 +10,7 @@
   if (previous) {
     try { chrome.runtime.onMessage.removeListener(previous.listener); } catch (_) { /* orphaned */ }
     if (previous.onLeaving) window.removeEventListener('beforeunload', previous.onLeaving);
+    previous.disconnectFeed?.();
   }
 
   const DOC_ID = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random()}`.replace('.', '');
@@ -579,7 +580,52 @@
 
   // ---------------------------------------------------------------- snapshot
 
+  // Only armed by a sustained task. Remember a change during model inference
+  // without buffering page contents, reading fields or sending every mutation.
+  let feed = null;
+  function disconnectFeed() {
+    if (!feed) return;
+    feed.observer.disconnect();
+    clearTimeout(feed.idle);
+    for (const event of feed.events) document.removeEventListener(event, feed.signal, true);
+    for (const wake of feed.pending) wake(true);
+    feed = null;
+  }
+
+  function pageChange({ docId, waitMs }) {
+    if (docId !== DOC_ID) return { changed: true };
+    if (!feed) {
+      const pending = new Set();
+      const signal = () => {
+        if (!feed) return;
+        feed.dirty = true;
+        for (const wake of pending) wake(true);
+      };
+      const observer = new MutationObserver(signal);
+      observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['disabled', 'aria-disabled', 'aria-pressed', 'aria-selected', 'aria-busy', 'aria-hidden', 'aria-label', 'hidden', 'class', 'open'] });
+      const events = ['input', 'change', 'animationend', 'transitionend'];
+      for (const event of events) document.addEventListener(event, signal, true);
+      // First read closes the gap between the preceding snapshot and arming.
+      feed = { pending, signal, observer, events, dirty: true };
+    }
+    clearTimeout(feed.idle);
+    feed.idle = setTimeout(disconnectFeed, 15000);
+    if (feed.dirty || !waitMs) return { changed: feed.dirty };
+    return new Promise(resolve => {
+      const { pending } = feed;
+      const wake = changed => {
+        clearTimeout(timer);
+        pending.delete(wake);
+        resolve({ changed });
+      };
+      const timer = setTimeout(() => wake(false), Math.min(500, Math.max(1, waitMs)));
+      pending.add(wake);
+    });
+  }
+
   function snapshot(msg) {
+    if (feed) feed.dirty = false;
     const started = performance.now();
     const cap = Math.max(1, Math.min(400, Number(msg.maxElements) || 150));
     const vw = window.innerWidth;
@@ -2089,6 +2135,7 @@
       return { point: [pt.x, pt.y] };
     },
     ping: () => ({ docId: DOC_ID, readyState: document.readyState }),
+    pageChange,
     snapshot,
     // A window that is just closing is still in front of it for a moment, and a button that is at work is off for one.
     click: async (msg) => {
@@ -2141,6 +2188,7 @@
   chrome.runtime.onMessage.addListener(listener);
   globalThis.__skybreakPageAgent = {
     listener,
+    disconnectFeed,
     onLeaving,
     docId: DOC_ID,
     // For more.js, which is only loaded when one of its commands is asked for.

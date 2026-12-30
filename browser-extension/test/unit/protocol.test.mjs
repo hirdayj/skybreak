@@ -68,7 +68,7 @@ test('helpers', () => {
 test('the method and error lists match what the app knows', () => {
   assert.equal(HOST_NAME, 'app.skybreak.browser');
   assert.deepEqual([...METHODS].sort(), ['back', 'click', 'closeTab', 'closeTabs', 'copyAll', 'drag', 'evaluate', 'filePart', 'focus', 'forward', 'guide', 'hello', 'hover', 'inspect',
-    'keys', 'letGo', 'media', 'moveTab', 'navigate', 'openTab', 'openTabs', 'outline', 'paste', 'pasteSpot', 'pdf', 'picture', 'press', 'readTabs', 'readText', 'realKeys', 'reload', 'reloadTab',
+    'keys', 'letGo', 'media', 'moveTab', 'navigate', 'openTab', 'openTabs', 'outline', 'pageChange', 'paste', 'pasteSpot', 'pdf', 'picture', 'press', 'readTabs', 'readText', 'realKeys', 'reload', 'reloadTab',
     'scroll', 'search', 'select', 'setTabs', 'snapshot', 'state', 'switchTab', 'tabs', 'type', 'unsavedTabs', 'upload', 'visited', 'waitSettled', 'watch', 'zoom']);
   // Whatever the app can ask for, the extension knows, and the other way round for what can go wrong.
   const swift = readFileSync(new URL('../../../Sources/SkybreakBrowser/BridgeProtocol.swift', import.meta.url), 'utf8');

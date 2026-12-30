@@ -391,6 +391,7 @@ private actor FakeBrowser: PageBrowser {
     var done: [PageAction] = []
     var reads = 0
     var attempts = 0
+    func pageChanged(since page: PageSnapshot, waitMs: Int) async -> Bool? { page.seq > 0 ? true : nil }
     var at: (@Sendable (Point) async -> Void)?
     var openTabs: [PageTab] = []
 
@@ -512,6 +513,7 @@ func testPageLaneWorks() async throws {
     try expect(model.prompts[1].user.contains("Press Enter") && model.prompts[1].continues, "the second look knows what was done")
     let line = timer.finish(.worked)
     try expectEqual(line?.steps, 3)
+    try expectEqual(line?.samples?.map(\.kind), [.pageFirstTextMs, .pageFirstTextMs])
     for mark in RequestTiming.Mark.allCases { try expect(line?.ms[mark.rawValue] != nil, "no time for \(mark.rawValue)") }
 
     let form = page([element("f1", "textbox", "x"), PageElement(id: "e1", role: "textbox", name: "First name", form: "form"), PageElement(id: "e2", role: "textbox", name: "Email", form: "form"),
@@ -985,6 +987,46 @@ private func testSignInClick() async throws {
 }
 
 private func testWaitingForTurns() async throws {
+    try expectEqual(all(["when \"Next round\" click e1\n"]), [.when("Next round", "e1")])
+    try expectEqual(all(["when \"Now\" click e1 and click e2\n"]), [.unreadable])
+    let button = element("e1", "button", "Move")
+    let pending = page([button], text: "Other player")
+    let move = page([button], text: "Your turn")
+    let finished = page([], text: "Game complete")
+    let planned = FakeModel([["when \"Your turn\" click e1\nclick e1\ndone\n"], ["done\n"]])
+    let fast = FakeBrowser([pending, move, finished])
+    var quick = PageLaneLimits()
+    quick.pollMs = 1
+    let clock = RequestTimer(spokenFor: nil, version: "test")
+    let outcome = await PageLane(browser: fast, model: planned, limits: quick, timer: clock, ask: { _ in false }).run("Play the daily game")
+    guard case .worked = outcome else { throw TestFailure(message: "\(outcome)") }
+    try expectEqual(clock.finish(.worked)?.samples?.map(\.kind), [.pageFirstTextMs, .pageWaitMs, .pageFirstTextMs])
+    try expectEqual(await fast.done, [.click(id: "e1")])
+    try expectEqual(planned.prompts.compactMap { $0.look?.page.text }, ["Other player", "Game complete"])
+    let game = "Play the game"
+    let click = PreparedClick("Your turn", id: "e1", on: pending, request: game)
+    try expect(click != nil)
+    for changed in [page([button], doc: "other", text: "Your turn"), page([button], text: "Not your turn"),
+                    page([element("e1", "button", "Delete")], text: "Your turn")] {
+        try expectEqual(click?.ready(on: changed, request: game), nil)
+    }
+    try expect(PreparedClick("Your turn", id: "e1", on: pending, request: "Wait for your turn") == nil)
+    try expect(PreparedClick("Your turn", id: "e1", on: pending, request: "Wait for your turn and don't play the game") == nil)
+    try expect(PreparedClick("Your turn", id: "e1", on: move, request: game) == nil)
+    let layered = PageSnapshot(tabID: 1, docID: "d", url: "https://example.org/", title: "Quiz",
+                               elements: [button, element("e2", "button", "Skip")], text: "Choose the next letter\nMove\nSkip", drawn: true)
+    try expect(layered.needsPicture && layered.hasTextChoices)
+    let ticking = page([button], text: "0:20\nMove"), ticked = page([button], text: "0:19\nMove")
+    try expect(ticking.samePrompt(as: ticked, ignoringClock: true))
+    try expect(!ticking.samePrompt(as: ticked))
+    try expect(!page([button], text: "12 + 1").samePrompt(as: page([button], text: "13 + 1")))
+    let stale = PageSnapshot(tabID: 1, docID: "d1", seq: 3, url: "https://shop.example/list?token=abc", title: "Example shop", elements: [button], text: "First prompt")
+    let current = page([button], text: "Different question")
+    let changing = FakeBrowser([stale, current, current])
+    let oldPlan = FakeModel([["click e1\ndone\n"], ["say \"No more moves.\"\ndone\n"]])
+    _ = await lane(changing, oldPlan).run("Play this game")
+    try expectEqual(await changing.done, [])
+    try expectEqual(oldPlan.prompts.last?.look?.page.text, current.text)
     try expectEqual(all(["wa", "it\nwait()\nwait later\n"]), [.wait, .wait, .unreadable])
     try expect(Chore.isLong("Wait for your turn"))
     try expect(!EndOfJob.isWaiting("Waiting for the next player.", for: "Whose turn is it?"))
@@ -1200,6 +1242,10 @@ func testOpenRequests() async throws {
     let id = talk.begin("Open Discord", now: 1_000)
     talk.end(id, .done, now: 5_000)
     try expect(talk.latest(within: 20_000, now: 20_000) == "Open Discord" && talk.latest(within: 20_000, now: 26_000) == nil)
+    try expect(talk.acceptsFollowUp(now: 20_000) && !talk.acceptsFollowUp(now: 26_000))
+    let stopped = talk.begin("Play this game", now: 21_000)
+    talk.end(stopped, .stopped, now: 22_000)
+    try expect(!talk.acceptsFollowUp(now: 23_000))
 }
 
 func testTimingLog() async throws {
@@ -1226,6 +1272,16 @@ func testTimingLog() async throws {
     let keys = Set((try JSONSerialization.jsonObject(with: Data(raw.split(separator: "\n")[0].utf8)) as! [String: Any]).keys)
     try expectEqual(keys, ["at", "version", "lane", "reason", "model", "spoken", "asked", "steps", "outcome", "ms", "heard"], "a new field needs a second look: never words, page text or addresses")
     try expectEqual(await log.all().count, 2)
+    try expectEqual(await log.all().first?.breakdown, "")
+    let measured = RequestTimer(spokenFor: nil, version: "test")
+    measured.took(.screenDecisionMs, ms: 1200.7)
+    measured.took(.screenWaitMs, ms: 148)
+    measured.took(.screenDecisionMs, ms: 900)
+    measured.took(.pageFirstTextMs, ms: .nan)
+    let result = measured.finish(.worked)!
+    try expectEqual(result.breakdown, " screenDecisionMs [1201,900] screenWaitMs [148]")
+    let saved = try JSONDecoder().decode(RequestTiming.self, from: JSONEncoder().encode(result))
+    try expectEqual(saved.samples, result.samples)
     let row = await log.summary().rows.first
     try expectEqual(row?.middle, 360)
     try expectEqual(TimingSummary([]).text, "Nothing timed yet.")

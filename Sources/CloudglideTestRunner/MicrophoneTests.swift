@@ -121,7 +121,11 @@ private final class Notes: @unchecked Sendable {
     try await Task.sleep(for: .milliseconds(1_000))
     try expectEqual(report.newest(), nil, "it said so without a freeze")
     standsStillForTheTest(3.5)
-    _ = await waits(8) { report.newest() != nil }
+    // Apple's sample can take time to symbolize the stack after recording.
+    // Keep the same freeze and assertions. Give it room on a busy Mac.
+    let finishedPause = ProcessInfo.processInfo.systemUptime
+    _ = await waits(20) { report.newest() != nil }
+    print("   Freeze report delay after pause: \(Int((ProcessInfo.processInfo.systemUptime - finishedPause) * 1000)) ms")
     report.stop()
     guard let said = report.newest() else { throw TestFailure(message: "nothing was written down") }
     print("   " + said.split(separator: "\n").suffix(4).joined(separator: "\n   "))

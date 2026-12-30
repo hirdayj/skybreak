@@ -158,7 +158,7 @@ extension CloudglideViewModel {
         // Exactly what `release` and `send` make of these words.
         let request = scrolling.meant(TurnTaking.withoutLead(whole))
         guard OpenRequest.visit(request).map({ web.places.knowsWhole($0.name) }) != true, OpenRequest.parse(request) == nil,
-              wasCalled || MeantForMe.judge(request, exact: false, answering: conversation.askedSomething, inCall: hearing.inCall) == .clear else { return }
+              wasCalled || MeantForMe.judge(request, exact: false, answering: conversation.askedSomething, inCall: hearing.inCall, recent: conversation.acceptsFollowUp()) == .clear else { return }
         var next = conversation
         let id = next.begin(request, said: request)
         let talk = next

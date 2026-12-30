@@ -181,8 +181,8 @@ public actor BrowserHands {
 
     // MARK: One step
 
-    public func take(_ step: PageAction, on page: PageSnapshot, allowed: Bool = false) async -> Taken {
-        let taken = await go(step, on: page, allowed: allowed)
+    public func take(_ step: PageAction, on page: PageSnapshot, allowed: Bool = false, pinned: Bool = false) async -> Taken {
+        let taken = await go(step, on: page, allowed: allowed, pinned: pinned)
         if case .did(let effect, _) = taken {
             if effect.changed != false { progress.record(step, on: page) }
             if case .inApp(.go(let name)) = step { inbox?.worked(in: name) } else if !page.docID.isEmpty { inbox?.worked(in: page.place) }
@@ -204,7 +204,7 @@ public actor BrowserHands {
         }
     }
 
-    private func go(_ step: PageAction, on page: PageSnapshot, allowed: Bool) async -> Taken {
+    private func go(_ step: PageAction, on page: PageSnapshot, allowed: Bool, pinned: Bool) async -> Taken {
         if Task.isCancelled { return .stopped }
         // The owner paused, this began, and now they go on. What a few more words can put right happens meanwhile.
         if inbox?.holdsFinal == true, !step.isPutRight(on: page), let no = await mayGoOn() { return no }
@@ -295,7 +295,7 @@ public actor BrowserHands {
         foundAgain = false
         var taken = await once(doing, at)
         // The page sorted itself again since it was read. The same thing has another number then, and nobody has to think about that.
-        if taken == .stale, !real, let there = await moved(action, from: page) {
+        if taken == .stale, !real, !pinned, let there = await moved(action, from: page) {
             (doing, at) = there
             taken = await once(doing, at)
             foundAgain = true

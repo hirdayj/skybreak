@@ -57,6 +57,16 @@ func testPraiseDoesNothing() async throws {
 }
 
 func testListenerCases() async throws {
+    let model = Answers { _ in "nothing" }
+    let listener = TaskListener(model: model)
+    var match = ListenerContext(request: "Play the match")
+    for words in ["Wait for your turn", "It's your turn", "Keep playing"] {
+        try expectEqual(await listener.sort(words, during: match).heard, .add(words))
+    }
+    try expectEqual(model.prompts.count, 0)
+    match.inCall = true
+    try expectEqual(await listener.sort("Your turn", during: match).heard, .nothing)
+    try expectEqual(model.prompts.count, 1)
     try expectEqual(TaskListener.byRules("Wait for your turn", request: "Play the match"), .add("Wait for your turn"))
     try expectEqual(TaskListener.byRules("Wait", request: "Play the match"), .stop)
     let cases = ListenerCheck.cases

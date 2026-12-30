@@ -36,6 +36,17 @@ public actor ExtensionPageBrowser: PageBrowser {
     public func read(textChars: Int) async throws -> PageSnapshot { try await read(textChars: textChars, tab: nil) }
     public func read(tab: Int, textChars: Int) async throws -> PageSnapshot { try await read(textChars: textChars, tab: tab) }
 
+    public func pageChanged(since page: PageSnapshot, waitMs: Int) async -> Bool? {
+        guard page.tabID >= 0, page.seq > 0 else { return nil }
+        struct Signal: Decodable, Sendable { let changed: Bool }
+        var params = onTab(page)
+        params.docId = page.docID
+        params.since = .init(docId: page.docID, seq: page.seq)
+        params.waitMs = max(0, min(500, waitMs))
+        let reply = try? await connection.request(.pageChange, params, as: Signal.self, timeout: 1.1)
+        return reply?.changed
+    }
+
     private func read(textChars: Int, tab: Int?) async throws -> PageSnapshot {
         var params = BridgeParams()
         params.tabId = tab

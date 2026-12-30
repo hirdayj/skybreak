@@ -23,6 +23,27 @@ test('connects with its own id', () => {
   assert.equal(t.app.hello.protocol, 1);
 });
 
+test('wakes for a cue and remembers edits made while deciding', async () => {
+  await go('turns.html');
+  const changed = (s, waitMs = 0) => t.app.ask('pageChange', {
+    tabId: s.tab.id, docId: s.docId, since: { docId: s.docId, seq: s.seq }, waitMs
+  });
+  const first = await read();
+  assert.deepEqual(await changed(first), { changed: true });
+  const ready = await read();
+  assert.deepEqual(await changed(ready, 20), { changed: false });
+  const wake = changed(ready, 500);
+  await t.page.evaluate(() => { setTimeout(() => { document.querySelector('p').textContent = 'Your turn'; }, 50); });
+  assert.deepEqual(await wake, { changed: true });
+  const next = await read();
+  assert.match(next.text, /Your turn/);
+  assert.deepEqual(await changed(ready), { changed: true }, 'old snapshot');
+  assert.deepEqual(await changed(next), { changed: false });
+  await t.page.evaluate(() => { document.querySelector('button').disabled = true; });
+  assert.deepEqual(await changed(next), { changed: true });
+  assert.deepEqual(await changed(await read()), { changed: false });
+});
+
 test('clicks a named button and says the page changed', async () => {
   await go('index.html');
   const snap = await read();

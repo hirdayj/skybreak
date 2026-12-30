@@ -74,6 +74,7 @@ public struct ActionParser: Sendable {
         case action(PageAction)
         /// Ends this answer and asks the page loop for a fresh observation.
         case wait
+        case when(String, String)
         /// Starts like a step but isn't a whole one. Never guessed at.
         case unreadable
     }
@@ -130,6 +131,14 @@ public struct ActionParser: Sendable {
         }
         if line.isEmpty { return nil }
         if ["wait", "wait()"].contains(line.lowercased()) { return .wait }
+        if line.lowercased().hasPrefix("when ") {
+            let tail = line.dropFirst(5)
+            guard tail.first == "\"", let end = tail.dropFirst().firstIndex(of: "\""),
+                  case .click(let id)? = Self.read(tail[tail.index(after: end)...].trimmingCharacters(in: .whitespaces))
+            else { return .unreadable }
+            let cue = String(tail[tail.index(after: tail.startIndex)..<end])
+            return (2...100).contains(cue.count) ? .when(cue, id) : .unreadable
+        }
         guard let action = Self.read(line) ?? Self.called(line) else {
             // "Sure, here you go:" is chatter. A broken step is not: what comes after it may depend on it.
             let first = line.prefix { !$0.isWhitespace }.lowercased()

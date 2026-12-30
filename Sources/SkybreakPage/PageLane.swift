@@ -59,6 +59,8 @@ public protocol PageBrowser: Sendable {
     func read(textChars: Int) async throws -> PageSnapshot
     /// Another tab than the one in front.
     func read(tab: Int, textChars: Int) async throws -> PageSnapshot
+    /// A local signal, or nil when this browser only supports polling.
+    func pageChanged(since page: PageSnapshot, waitMs: Int) async -> Bool?
     func perform(_ action: PageAction, on page: PageSnapshot) async throws -> PageEffect
     /// Waits, within a limit, until a new page has loaded and is quiet.
     func settle() async
@@ -111,6 +113,7 @@ public protocol PageBrowser: Sendable {
 /// What a browser can't do, it says. Then something else is tried.
 extension PageBrowser {
     public func read(tab: Int, textChars: Int) async throws -> PageSnapshot { try await read(textChars: textChars) }
+    public func pageChanged(since page: PageSnapshot, waitMs: Int) async -> Bool? { nil }
     public func settle(tab: Int) async { await settle() }
     public func followFront() async {}
     public func closeTabs(_ ids: [Int]) async throws -> ClosedTabs { throw PageBrowserError.unavailable }
@@ -534,6 +537,7 @@ public struct PageLane: Sendable {
         var endless: Set<String> = []
         var checked = 0
         var waitFrom: PageSnapshot?
+        var prepared: PreparedClick?
         var waitingMs = 0.0
         var resumedAt = 0
         var followUp = ""
@@ -554,6 +558,7 @@ public struct PageLane: Sendable {
                 task.take(news)
                 ongoing = EndOfJob.isOngoing(task.text)
                 waitFrom = nil
+                prepared = nil
                 followUp = ""
                 await hands.hear(task.said)
                 askedAgain = false
@@ -578,11 +583,14 @@ public struct PageLane: Sendable {
                         let remaining = limits.mostWatchSeconds * 1_000 - waitingMs
                         guard remaining > 0 else { return .ended(Self.waitLimit, steps: steps) }
                         let began = MonotonicClock.nowMs()
-                        page = try await waitForChange(from: previous, textChars: Self.textChars(for: task), remaining: remaining)
-                        waitingMs += MonotonicClock.nowMs() - began
+                        let interactive = EndOfJob.isInteractive(task.text)
+                        page = try await waitForChange(from: previous, textChars: Self.textChars(for: task), remaining: remaining, interactive: interactive)
+                        let spent = MonotonicClock.nowMs() - began
+                        timer?.took(.pageWaitMs, ms: spent)
+                        waitingMs += spent
                         if Task.isCancelled { return .stopped }
                         if inbox.hasNews { continue }
-                        unchangedAfterWait = page.looksLike(previous) && page.busy == previous.busy
+                        unchangedAfterWait = page.samePrompt(as: previous, ignoringClock: interactive)
                         if unchangedAfterWait && waitingMs >= limits.mostWatchSeconds * 1_000 { return .ended(Self.waitLimit, steps: steps) }
                         // Identical turns can recur without a new URL or a new button.
                         // Renew only after both an action and a change while waiting.
@@ -625,11 +633,19 @@ public struct PageLane: Sendable {
                     inbox.paid()
                 }
                 // A big copy or a paste works on a page that draws itself too.
-                if page.needsPicture, !LookUp.isAboutTheWorld(task.text), !TabTalk.isAboutTabs(task.text), ongoing || !Chore.sounds(task.text) && !Chore.goesOn(task.text),
+                if page.needsPicture, !(ongoing && page.hasTextChoices), !LookUp.isAboutTheWorld(task.text), !TabTalk.isAboutTabs(task.text), ongoing || !Chore.sounds(task.text) && !Chore.goesOn(task.text),
                    !(PaintedWriting.takesWords(page.url) && PaintedWriting.sounds(task.text)) { return .handOver(.needsPicture, steps: steps, page: page) }
             }
 
             // Once something was done or added, it was for the app.
+            let planned = prepared?.ready(on: page, request: task.text)
+            prepared = nil
+            if ongoing && page.seq > 0 && page.app == nil && planned == nil {
+                // Arm before asking. Only a dirty bit is kept while the model thinks.
+                _ = await hands.browser.pageChanged(since: page, waitMs: 0)
+                if Task.isCancelled { return .stopped }
+                if inbox.hasNews { continue }
+            }
             let maybe = unclear && looks == 0 && news.isEmpty
             let prompt = Self.prompt(task, looks: looks, page: page, tabs: tabs, history: history, talk: talk, id: id, owed: inbox.owed, saidDone: askedAgain, unclear: maybe,
                                      pointed: looks == 0 ? Self.pointedID(pointed, for: task, on: page) : nil, notes: await notesHere(page),
@@ -664,7 +680,13 @@ public struct PageLane: Sendable {
             }
             defer { thinks?.cancel() }
 
-            reading: for await event in listen(to: model, prompt: prompt) {
+            let events: AsyncStream<Heard>
+            if let planned {
+                events = AsyncStream { $0.yield(.prepared(planned)); $0.finish() }
+            } else {
+                events = listen(to: model, prompt: prompt)
+            }
+            reading: for await event in events {
                 let lines: [ActionParser.Line]
                 if let waiting = thinks {
                     waiting.cancel()
@@ -672,6 +694,7 @@ public struct PageLane: Sendable {
                     thinks = nil
                 }
                 switch event {
+                case .prepared(let move): lines = [.action(move), .action(.done)]
                 case .text(let piece): lines = parser.feed(piece)
                 case .end: lines = parser.finish()
                 case .news:
@@ -697,6 +720,13 @@ public struct PageLane: Sendable {
                 for line in lines {
                     if Task.isCancelled { return .stopped }
                     if inbox.hasNews { newWords = true; break reading }
+                    if case .when(let cue, let id) = line {
+                        if ongoing, !didSomething, !inbox.holdsFinal {
+                            prepared = PreparedClick(cue, id: id, on: page, request: task.text)
+                        }
+                        wantsWait = true
+                        break reading
+                    }
                     if case .wait = line {
                         wantsWait = true
                         break reading
@@ -705,6 +735,19 @@ public struct PageLane: Sendable {
                         hiccup = "a line you wrote was not a complete step"
                         lookAgain = true
                         break reading
+                    }
+                    // A question can change under the same buttons while the model
+                    // is answering. Drop that answer before any input is sent.
+                    if ongoing, !didSomething, page.seq > 0, page.app == nil,
+                       await hands.browser.pageChanged(since: page, waitMs: 0) == true {
+                        guard let latest = try? await hands.look(textChars: Self.textChars(for: task), first: false),
+                              latest.samePrompt(as: page, ignoringClock: EndOfJob.isInteractive(task.text)) else {
+                            followUp = "The prompt changed before you could act. Use the new state. No step from the previous answer ran.\n"
+                            again = true
+                            break reading
+                        }
+                        page = latest
+                        if inbox.hasNews { newWords = true; break reading }
                     }
                     switch action {
                     case .done:
@@ -767,7 +810,7 @@ public struct PageLane: Sendable {
                         guard page.element(id) != nil else { hiccup = "\(id) is not on the page"; lookAgain = true; break reading }
                     }
                     if cursorMoved, case .press(let key) = action, key == "Enter" || key == "Space" { lookAgain = true; break reading }
-                    switch await hands.take(action, on: page) {
+                    switch await hands.take(action, on: page, pinned: planned != nil) {
                     case .did(let effect, let label):
                         didSomething = true
                         steps.append(label)
@@ -844,7 +887,7 @@ public struct PageLane: Sendable {
             if didSomething { headway.look(Self.place(page, after: steps.last)) }
             let spoke = [told, answer].compactMap { $0 }.joined(separator: " ")
             if wantsWait || !lookAgain && (EndOfJob.isWaiting(spoke, for: task.text) || unchangedAfterWait && finished && !didSomething && spoke.isEmpty) {
-                guard !page.docID.isEmpty, !page.needsPicture else { return .handOver(.needsPicture, steps: steps, page: lastPage) }
+                guard !page.docID.isEmpty, !page.needsPicture || page.hasTextChoices && !unchangedAfterWait else { return .handOver(.needsPicture, steps: steps, page: lastPage) }
                 if looks >= limits.mostLooks { return .ended(Self.waitLimit, steps: steps) }
                 // Discard the rest of the old plan. A wait is neither an action nor a failure.
                 answers.removeLast(answers.count - answersBefore)
@@ -978,15 +1021,21 @@ public struct PageLane: Sendable {
 
     /// No second model, timer task or detached action. Return the snapshot that
     /// triggered the wake-up, even if the change was brief.
-    private func waitForChange(from seen: PageSnapshot, textChars: Int, remaining: Double) async throws -> PageSnapshot {
+    private func waitForChange(from seen: PageSnapshot, textChars: Int, remaining: Double, interactive: Bool) async throws -> PageSnapshot {
         await reads("Waiting for a change")
         let end = MonotonicClock.nowMs() + min(limits.recheckMs, remaining)
         var now = seen
         repeat {
-            try await Task.sleep(for: .milliseconds(max(1, min(limits.pollMs, end - MonotonicClock.nowMs()))))
+            let began = MonotonicClock.nowMs()
+            let delay = max(1, min(limits.pollMs, end - began))
+            let signal = await hands.browser.pageChanged(since: now, waitMs: Int(delay.rounded(.up)))
+            // Coalesce bursts. Older extensions and native apps keep polling.
+            let sleep = (signal == nil ? delay : min(delay, 16)) - (MonotonicClock.nowMs() - began)
+            if sleep > 0 { try await Task.sleep(for: .milliseconds(sleep)) }
+            try Task.checkCancellation()
             if inbox.hasNews { break }
             now = try await hands.look(textChars: textChars, first: false)
-            if now.busy != seen.busy || !now.looksLike(seen) { break }
+            if !now.samePrompt(as: seen, ignoringClock: interactive) { break }
         } while !inbox.hasNews && MonotonicClock.nowMs() < end
         return now
     }
@@ -1103,6 +1152,7 @@ public struct PageLane: Sendable {
     // MARK: Listening to the model
 
     private enum Heard: Sendable {
+        case prepared(PageAction)
         case text(String), end, late, failed(ModelTrouble), news
     }
 
@@ -1119,6 +1169,7 @@ public struct PageLane: Sendable {
                 do {
                     // The silence timer cannot stop a stream that never stops sending whitespace.
                     var bytes = 0
+                    let started = MonotonicClock.nowMs()
                     for try await piece in model.reply(to: prompt) {
                         if Task.isCancelled { break }
                         guard !piece.isEmpty else { continue }
@@ -1131,7 +1182,10 @@ public struct PageLane: Sendable {
                         // Keep spaces in scripts, but a stream of blanks must not reset either deadline.
                         if piece.utf8.contains(where: { $0 > 32 }) {
                             lastWord.now()
-                            if gotText.raise() { timer?.mark(.firstModelText) }
+                            if gotText.raise() {
+                                timer?.mark(.firstModelText)
+                                timer?.took(.pageFirstTextMs, ms: MonotonicClock.nowMs() - started)
+                            }
                             timer?.mark(.lastModelText)
                         }
                         out.yield(.text(piece))

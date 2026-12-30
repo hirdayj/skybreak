@@ -7,19 +7,22 @@
   const statusLine = document.querySelector('p');
   const button = document.querySelector('button');
   let moves = 0;
+  let readyAt = 0;
+  const delays = [];
   button.onclick = () => {
     if (statusLine.textContent === 'Other player') {
       statusLine.textContent = 'Too early';
       button.remove();
       return;
     }
+    if (button.textContent === 'Move') delays.push(Math.round(performance.now() - readyAt));
     if (button.textContent === 'Move' && ++moves === 3) {
-      statusLine.textContent = 'Finished three moves';
+      statusLine.textContent = 'Finished three moves in ' + delays.join(', ') + ' ms after each cue';
       button.remove();
       return;
     }
     button.textContent = 'Move';
     statusLine.textContent = 'Other player';
-    setTimeout(() => { statusLine.textContent = 'Your turn'; }, 650);
+    setTimeout(() => { statusLine.textContent = 'Your turn'; readyAt = performance.now(); }, 650);
   };
 </script>

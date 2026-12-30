@@ -164,7 +164,7 @@ extension CloudglideViewModel {
             out.append("Last requests:")
             out += lines.map { line in
                 let ms = RequestTiming.Mark.allCases.compactMap { mark in line.ms[mark.rawValue].map { "\(mark.rawValue) \(Int($0))" } }.joined(separator: ", ")
-                return "  \(line.at.formatted(.iso8601)) \(line.lane.rawValue), \(line.reason.rawValue), \(line.model), \(line.steps) steps, \(line.outcome.rawValue)\(line.asked ? ", asked" : "") [\(ms)]"
+                return "  \(line.at.formatted(.iso8601)) \(line.lane.rawValue), \(line.reason.rawValue), \(line.model), \(line.steps) steps, \(line.outcome.rawValue)\(line.asked ? ", asked" : "") [\(ms)]\(line.breakdown)"
             }
         }
         if !remembering.troubles.isEmpty { out += ["Model trouble:"] + remembering.troubles.map { "  \($0.at.formatted(.iso8601)) \($0.model): \($0.trouble.rawValue)" } }

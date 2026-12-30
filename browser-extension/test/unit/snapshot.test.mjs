@@ -102,6 +102,8 @@ function createHarness(buildTree, { modelContext = null, execCommandResult = fal
   const docEl = new MockElement('html', {}, { rect: { left: 0, top: 0, width: 1200, height: 800 } });
   const body = new MockElement('body', {}, { rect: { left: 0, top: 0, width: 1200, height: 800 } });
   const doc = {
+    addEventListener() {},
+    removeEventListener() {},
     documentElement: docEl,
     body,
     title: 'Test Page',
@@ -209,6 +211,25 @@ function createHarness(buildTree, { modelContext = null, execCommandResult = fal
   vm.runInNewContext(contentSource, sandbox);
   return { agent: sandbox.__skybreakPageAgent, doc, win };
 }
+
+test('a sustained read remembers changes during inference and wakes a pending read', async () => {
+  const { agent } = createHarness(() => {}, { live: true });
+  const { docId } = agent.snapshot({});
+  const changed = async waitMs => (await agent.commands.pageChange({ docId, waitMs })).changed;
+  try {
+    assert.equal(await changed(0), true);
+    agent.snapshot({});
+    assert.equal(await changed(1), false);
+    FakeMutationObserver.mutate();
+    assert.equal(await changed(0), true);
+    agent.snapshot({});
+    const pending = changed(500);
+    FakeMutationObserver.mutate();
+    assert.equal(await pending, true);
+    assert.equal((await agent.commands.pageChange({ docId: 'gone', waitMs: 0 })).changed, true);
+  } finally { agent.disconnectFeed(); }
+  assert.equal(FakeMutationObserver.live.size, 0);
+});
 
 test('sign-in uses a trusted first click without reading or exporting autofilled credentials', () => {
   let clicks = 0;

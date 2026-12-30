@@ -239,8 +239,8 @@ public enum PageCommand: Sendable, Equatable {
         } else { return nil }
         if rest.first == "up" { rest = rest.dropFirst() }
         if rest.count > 1, let first = rest.first, ["my", "the", "mi"].contains(first) { rest = rest.dropFirst() }
-        let target = rest.joined(separator: " ")
-        guard rest.count == 1, target.contains("."), let address = ActionParser.webAddress(target),
+        let target = rest.count == 1 ? rest.joined() : spelledHost(rest.joined(separator: " "))
+        guard target.contains("."), let address = ActionParser.webAddress(target),
               let ending = URL(string: address)?.host?.split(separator: ".").last, ending.count >= 2, ending.allSatisfy(\.isLetter) else { return nil }
         // "open report.pdf" is a file.
         return ["pdf", "doc", "docx", "txt", "app", "xls", "xlsx", "ppt", "pptx", "png", "jpg", "zip", "csv", "md", "key", "pages", "numbers"].contains(String(ending)) ? nil : address

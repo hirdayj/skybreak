@@ -11,7 +11,15 @@ public enum EndOfJob {
         let line = " " + words.joined(separator: " ") + " "
         if [" don't wait ", " do not wait ", " stop waiting ", " without waiting ", " keep playing video "].contains(where: line.contains) { return false }
         return [" wait for ", " until ", " as soon as ", " whenever ", " every time ", " each turn ", " keep going ", " keep playing ", " keep checking ", " take turns ", " when it's ", " when it is "].contains(where: line.contains)
-            || words.contains("play") && words.contains { ["game", "match", "round", "rounds", "turn", "turns"].contains($0) }
+            || isInteractive(request)
+    }
+
+    /// Short, repeated decisions need a faster response than a background export.
+    public static func isInteractive(_ request: String) -> Bool {
+        let words = TurnTaking.words(request)
+        return words.contains { ["play", "solve", "do", "finish", "complete", "beat", "answer", "win"].contains($0) }
+            && words.contains { ["game", "match", "round", "rounds", "turn", "turns", "puzzle", "quiz", "prompts", "challenge"].contains($0) }
+            || ["do the daily", "play the daily", "solve the daily"].contains(words.joined(separator: " "))
     }
 
     /// Recover when a model describes the wait instead of scheduling another look.

@@ -109,6 +109,25 @@ private func testMicrophoneWatch() throws {
 }
 
 private func testMeantForMe() throws {
+    for text in ["Do the daily", "Do the next prompt", "Could you tackle this puzzle?", "Can you solve this game?"] {
+        try expectEqual(MeantForMe.judge(text, exact: false), .clear, text)
+    }
+    for text in ["Next one", "The other one", "Try again", "Your turn", "The second one please"] {
+        try expectEqual(MeantForMe.judge(text, exact: false, recent: true), .clear, text)
+        try expectEqual(MeantForMe.judge(text, exact: false, inCall: true, recent: true), .unclear, text)
+    }
+    for text in ["Mom, next one", "He said try again", "I love this game", "Did you watch the game?", "Can you feed the dog?"] {
+        try expectEqual(MeantForMe.judge(text, exact: false, recent: true), .unclear, text)
+    }
+    try expectEqual(PageCommand.address(in: "Go to Z R I L L I ON dot I O"), "https://zrillion.io")
+    try expectEqual(PageCommand.correctAddress("Go to zrillian.example", with: "No, with an O."), "Go to zrillion.example")
+    try expectEqual(PageCommand.correctAddress("Open rubin dot org", with: "With an E, not an I"), "Go to ruben.org")
+    try expectEqual(PageCommand.correctAddress("Go to graph.io", with: "No with an oh"), "Go to groph.io")
+    for line in ["Type zrillian.example", "Go to zrillian.example/private", "Visit sample.org", "Open mail.example.com", "Search for zrillian.example"] {
+        try expectEqual(PageCommand.correctAddress(line, with: "No, with an O"), nil, line)
+    }
+    try expectEqual(PageCommand.address(in: "Go to some other example.com"), nil)
+    try expectEqual(PageCommand.address(in: "Go to a new.com"), nil)
     for line in ["Open the invoice from the print shop", "Can you find a blue mug", "Skybreak, what do you think", "Hey sky break dim it", "How much is this one?", "What is this article about?",
                  "I want you to reply to the last email", "Pick a nice mug for the kitchen", "Zoek een blauwe mok", "Look up running shoes"] {
         try expectEqual(MeantForMe.judge(line, exact: false), .clear, line)

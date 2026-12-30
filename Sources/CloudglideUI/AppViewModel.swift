@@ -1931,6 +1931,7 @@ public final class CloudglideViewModel: ObservableObject {
         // Only a sentence as it was heard can have been for somebody else. What the listener sorted, or was asked for before, wasn't.
         let mayNotBeForMe = justHeard && !wasCalled && said == nil && resuming == nil && !afterUnfinished
         let answering = conversation.askedSomething
+        let recent = conversation.acceptsFollowUp()
         island.goOn(answered: answering)
         island.asks(text)
         answerCame = false
@@ -2009,7 +2010,7 @@ public final class CloudglideViewModel: ObservableObject {
             if !afterUnfinished, !Chore.isMultiStep(text), web.results(for: command) != nil { route = Route(.instant, .exactCommand) }
             timer.route(route)
             // Costs no time. On a page the quick model gets it as always, and may say that it wasn't meant.
-            let unclear = mayNotBeForMe && MeantForMe.judge(text, exact: route.lane == .instant, answering: answering, inCall: hearing.inCall) == .unclear && !saysAgain(text)
+            let unclear = mayNotBeForMe && MeantForMe.judge(text, exact: route.lane == .instant, answering: answering, inCall: hearing.inCall, recent: recent) == .unclear && !saysAgain(text)
             if route.lane == .instant {
                 if await runInstant(command, look, token: token, timer: timer) { return }
                 guard token == generation, !Task.isCancelled else { return }
@@ -2662,8 +2663,9 @@ public final class CloudglideViewModel: ObservableObject {
             self.partialTranscript = text
         case .finalTranscript:
             break
-        case .modelDecision(let decision, _):
+        case .modelDecision(let decision, let ms):
             guard isCurrentTurn else { return }
+            requestTimer?.took(.screenDecisionMs, ms: ms)
             requestTimer?.mark(.lastModelText)
             if let title = decision.taskTitle, !title.isEmpty {
                 self.activeTaskTitle = title
@@ -2674,7 +2676,7 @@ public final class CloudglideViewModel: ObservableObject {
                 appendActivity(role: "assistant", text: reply)
             }
         case .actionStarted(let action, let screenPoint):
-            guard isCurrentTurn else { return }
+            guard isCurrentTurn, action.kind != .wait else { return }
             requestTimer?.mark(.actionSent)
             requestTimer?.step()
             if let pt = screenPoint {
@@ -2686,7 +2688,8 @@ public final class CloudglideViewModel: ObservableObject {
             appendActivity(role: "action", text: action.words)
         case .actionCompleted(let outcome):
             guard isCurrentTurn else { return }
-            if outcome.succeeded { requestTimer?.mark(.changeSeen) }
+            if outcome.kind == .wait { requestTimer?.took(.screenWaitMs, ms: outcome.durationMs) }
+            else if outcome.succeeded { requestTimer?.mark(.changeSeen) }
             if outcome.succeeded, [.click, .rightClick, .doubleClick].contains(outcome.kind) { onClickCompleted?() }
             if !outcome.succeeded {
                 onClearDrawing?()

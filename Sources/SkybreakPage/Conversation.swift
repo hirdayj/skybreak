@@ -95,6 +95,12 @@ public struct Conversation: Sendable, Equatable {
         return last.request
     }
 
+    /// Stopped, refused and queued jobs don't invite short spoken follow-ups.
+    public func acceptsFollowUp(now: Double = MonotonicClock.nowMs()) -> Bool {
+        guard let last = entries.last, now - last.at <= 20_000 else { return false }
+        return last.ending == .done || last.ending == .unfinished
+    }
+
     /// The last thing Skybreak said was a question, so a "yes" or "okay" is an answer.
     public var askedSomething: Bool { newest?.reply.contains("?") ?? false }
     /// It needs to know something before it can finish. What waits behind that waits too.

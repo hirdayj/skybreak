@@ -72,6 +72,7 @@ public struct ListenerContext: Sendable, Equatable {
     public var waiting: [String]
     public var app: String
     public var tabs: [String]
+    public var inCall = false
     /// Only a breath after the words of the task.
     public var rightAfter = false
 
@@ -113,6 +114,12 @@ public struct TaskListener: Sendable {
         func sorted(_ heard: HeardWords, _ byModel: Bool) -> Sorted { Sorted(heard: heard, byModel: byModel, ms: MonotonicClock.nowMs() - start) }
         // What needs no thinking gets none.
         if let sure = Self.sure(words) { return sorted(sure, false) }
+        if !context.inCall, EndOfJob.isOngoing(context.request) {
+            let line = TurnTaking.words(words).joined(separator: " ")
+            if ["wait for your turn", "wait until it's your turn", "wait until it is your turn", "it's your turn", "your turn", "keep playing", "do the next one"].contains(line) {
+                return sorted(.add(words), false)
+            }
+        }
         if let model {
             let heard = await answer(from: model, to: words, context)
             // It gets ready for the next question while nobody waits.

@@ -21,6 +21,26 @@ public struct RequestTiming: Codable, Sendable, Equatable {
     public var outcome: Outcome
     /// Milliseconds since the last sound of the owner's voice, or since Return when it was typed. The first time each thing happened.
     public var ms: [String: Double]
+    /// Per-look timings in order. A streamed decision can overlap an action.
+    public enum Interval: String, Codable, Sendable, CaseIterable {
+        case pageFirstTextMs, screenDecisionMs, pageWaitMs, screenWaitMs
+    }
+    public struct Sample: Codable, Equatable, Sendable {
+        public let kind: Interval
+        public let ms: Int
+    }
+    public fileprivate(set) var samples: [Sample]?
+
+    public var breakdown: String {
+        guard let samples else { return "" }
+        return Interval.allCases.compactMap { kind -> String? in
+            let times = samples.filter { $0.kind == kind }.map(\.ms)
+            guard let peak = times.max() else { return nil }
+            let first = times.prefix(6).map { String($0) }.joined(separator: ",")
+            let rest = times.count > 6 ? ",… (\(times.count) total, max \(peak))" : ""
+            return " \(kind.rawValue) [\(first)\(rest)]"
+        }.joined()
+    }
     /// What the listener made of words said during the task, and how long it took. Never the words.
     public var heard: [Heard]?
 
@@ -70,6 +90,15 @@ public final class RequestTimer: @unchecked Sendable {
     }
 
     public func mark(_ mark: RequestTiming.Mark) { self.mark(mark, at: clock()) }
+
+    public func took(_ kind: RequestTiming.Interval, ms: Double) {
+        guard ms.isFinite, ms >= 0, ms < 86_400_000 else { return }
+        lock.withLock {
+            guard !closed, (line.samples?.count ?? 0) < 256 else { return }
+            if line.samples == nil { line.samples = [] }
+            line.samples?.append(.init(kind: kind, ms: Int(ms.rounded())))
+        }
+    }
 
     private func mark(_ mark: RequestTiming.Mark, at now: Double) {
         lock.withLock {

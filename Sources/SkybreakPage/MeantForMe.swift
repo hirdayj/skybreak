@@ -10,7 +10,7 @@ public enum MeantForMe: Sendable, Equatable {
     /// `exact`: the router knows it as an exact command. `answering`: the last thing the app said was a question.
     /// `inCall`: another app uses the microphone. Then only an exact command, or the app's name, is clear.
     /// `afterName`: these came right after "Sky" without a pause, as in "Sky News at ten" and "Sky Sports all day". Then only a verb that is known counts.
-    public static func judge(_ text: String, exact: Bool, answering: Bool = false, inCall: Bool = false, afterName: Bool = false) -> MeantForMe {
+    public static func judge(_ text: String, exact: Bool, answering: Bool = false, inCall: Bool = false, afterName: Bool = false, recent: Bool = false) -> MeantForMe {
         if exact || namesTheApp(text) { return .clear }
         if inCall { return .unclear }
         let words = TurnTaking.words(text)
@@ -18,6 +18,19 @@ public enum MeantForMe: Sendable, Equatable {
         guard let first = words.first, !toOthers.contains(first) else { return .unclear }
         let own = Array(words.drop(while: before.contains))
         guard let verb = own.first else { return .unclear }
+        // Short directions are common immediately after a task. Do not treat a
+        // fragment as permission, or apply this while listening for a wake word.
+        if recent && !afterName && !words.contains("i") && !words.contains("we") {
+            let short = own.filter { $0 != "please" }.joined(separator: " ")
+            if ["next", "next one", "the next one", "previous one", "go back", "try again", "do it again", "same again",
+                "do the next one", "another one", "that one", "the other one", "one more", "keep going", "your turn", "it's your turn",
+                "the first one", "the second one", "the third one", "the last one"].contains(short) { return .clear }
+        }
+        if !afterName, verb == "do", own.count > 2, things.contains(own[1]),
+           own.contains(where: computerTasks.contains) { return .clear }
+        if !afterName, ["can", "could", "would", "will"].contains(first), words.dropFirst().first == "you",
+           own.count >= 2, !atHome.contains(verb), !noOrder.contains(verb), !questions.contains(verb),
+           own.contains(where: computerTasks.contains) { return .clear }
         // The weather is something one asks an assistant. Nobody needs a model to know that.
         // "News at ten" alone can be the TV, so there has to be a question or an order in it.
         let isWorld = !afterName && LookUp.isAboutTheWorld(text) && (first == "will" || questions.contains(verb) || asks.contains(verb))
@@ -89,6 +102,7 @@ public enum MeantForMe: Sendable, Equatable {
     ]
     private static let toOthers: Set<String> = ["he", "she", "they", "we", "mom", "dad", "honey", "babe", "dude", "guys", "darling", "sweetie"]
     private static let questions: Set<String> = ["what", "what's", "whats", "how", "when", "where", "who", "who's", "why", "which", "is", "are", "does", "do", "did"]
+    private static let computerTasks: Set<String> = ["daily", "game", "round", "level", "prompt", "quiz", "puzzle", "tab", "tabs", "page", "website", "screen", "browser", "link", "button", "document", "file", "email"]
     private static let aboutScreen: Set<String> = [
         "this", "these", "here", "page", "article", "tab", "tabs", "site", "website", "email", "emails", "mail", "inbox", "calendar", "document", "screen", "price", "cost", "costs",
         "much", "many", "says", "title", "author", "weather", "result", "results", "table", "list", "video", "button", "link", "score"

@@ -887,6 +887,13 @@ async function handle(msg) {
       return state(params);
     case 'snapshot':
       return snapshot(params);
+    case 'pageChange': {
+      const { tab } = await targetTab(params);
+      checkPage(tab);
+      const prior = lastSent.get(tab.id);
+      if (!prior || params.since?.seq !== prior.seq || params.docId !== prior.docId) return { changed: true };
+      return toPage(tab.id, { cmd: 'pageChange', docId: params.docId, waitMs: clampInt(params.waitMs, 0, 500, 0) }, 1000, 0);
+    }
     case 'click':
     case 'type':
     case 'select':

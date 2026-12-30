@@ -171,6 +171,9 @@ public final class MacPages: PageBrowser, @unchecked Sendable {
 
     public func read(textChars: Int) async throws -> PageSnapshot { try await now.read(textChars: textChars) }
     public func read(tab: Int, textChars: Int) async throws -> PageSnapshot { try await place(tab).read(tab: tab, textChars: textChars) }
+    public func pageChanged(since page: PageSnapshot, waitMs: Int) async -> Bool? {
+        await place(page).pageChanged(since: page, waitMs: waitMs)
+    }
 
     public func perform(_ action: PageAction, on page: PageSnapshot) async throws -> PageEffect {
         switch action {

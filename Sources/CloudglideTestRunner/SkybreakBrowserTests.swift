@@ -788,6 +788,12 @@ private final class Front: @unchecked Sendable {
     try await until("the web search") { fake.asked("search").count == 1 && app.resting }
     try expectEqual(fake.asked("search").first?["text"] as? String, "red teapots")
     try expectEqual(fake.asked("openTab").count, 1, "an address from the code")
+    // Two separate utterances through the app, without a wake word or a model.
+    app.hear("Go to zrillian.example")
+    try await until("the spoken address") { fake.asked("openTab").count == 2 && app.resting }
+    app.hear("No, with an O.")
+    try await until("the corrected address") { fake.asked("openTab").count == 3 && app.resting }
+    try expectEqual(fake.asked("openTab").last?["url"] as? String, "https://zrillion.example")
     try expect(model.prompts.isEmpty, "asked a model")
 }
 
@@ -1280,19 +1286,24 @@ private func testRealBrowser(_ base: String) async throws {
     try await realTransfer(browser, base)
     try await realCollect(browser, base)
     try await realSignIn(browser, base)
-    try await realTurns(browser, base)
+    try await realTurns(browser, base, prepare: false)
+    try await realTurns(browser, base, prepare: true)
     print("  Real browser, 10 rounds: read a page \(middle(reads)), click \(middle(acts)), type and search \(middle(whole))")
 }
 
 /// The button stays clickable throughout. Only the text tells whose turn it is.
-private func realTurns(_ browser: ExtensionPageBrowser, _ base: String) async throws {
+private func realTurns(_ browser: ExtensionPageBrowser, _ base: String, prepare: Bool) async throws {
     struct Player: QuickModel {
         let name = "Scripted player"
+        let prepare: Bool
         func reply(to prompt: QuickPrompt) -> AsyncThrowingStream<String, Error> {
             let page = prompt.look?.page
             let text = page?.text ?? ""
             let answer: String
-            if text.contains("Other player") { answer = "wait\ndone\n" }
+            if text.contains("Other player"), let move = page?.elements.first(where: { $0.name == "Move" }) {
+                answer = prepare ? "when \"Your turn\" click \(move.id)\ndone\n" : "wait\ndone\n"
+            }
+            else if prepare, text.contains("Your turn") { answer = "too_hard \"The prepared move missed its cue\"\n" }
             else if text.contains("Finished three moves") { answer = "done\n" }
             else if let button = page?.elements.first(where: { $0.role == "button" }) { answer = "click \(button.id)\ndone\n" }
             else { answer = "too_hard\n" }
@@ -1303,12 +1314,17 @@ private func realTurns(_ browser: ExtensionPageBrowser, _ base: String) async th
     await browser.settle()
     var limits = PageLaneLimits()
     limits.mostWatchSeconds = 8
-    let lane = PageLane(browser: browser, model: Player(), limits: limits, ask: { _ in false })
+    let timer = RequestTimer(spokenFor: nil, version: "test")
+    let lane = PageLane(browser: browser, model: Player(prepare: prepare), limits: limits, timer: timer, ask: { _ in false })
     let result = await lane.run("Play this game until it finishes")
     guard case .worked(_, let steps) = result, steps.count == 4 else { throw TestFailure(message: "Turns ended as \(result)") }
-    try expect(try await browser.read(textChars: 1_000).text.contains("Finished three moves"), "A turn was missed or played early")
+    let report = try await browser.read(textChars: 1_000).text
+    try expect(report.contains("Finished three moves"), "A turn was missed or played early")
     _ = try await browser.closeTabs(tabs)
-    print("  Chromium waited through three turns and made three moves")
+    let trace = timer.finish(.worked)
+    print("  Chromium waited through three turns. Prepared \(prepare). \(report)\(trace?.breakdown ?? "")")
+    try expectEqual(trace?.samples?.filter { $0.kind == .pageWaitMs }.count, 3)
+    try expectEqual(trace?.samples?.filter { $0.kind == .pageFirstTextMs }.count, prepare ? 5 : 8)
 }
 
 private func realSignIn(_ browser: ExtensionPageBrowser, _ base: String) async throws {

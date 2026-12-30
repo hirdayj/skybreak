@@ -1198,6 +1198,22 @@ public enum TurnEngineReliabilityTests {
     }
 
     private static func testLongRunningOperationKeepsWaitingUntilVerified() async throws {
+        do {
+            let store = try MemoryStore(databasePath: ":memory:")
+            let desktop = FakeDesktopExecutor()
+            let provider = RecordingContextProvider(decisions: [
+                ModelDecision(spokenReply: "", actions: [DesktopAction(kind: .wait, durationMs: 3_000, reason: "Animation")], needsVerification: true, done: false),
+                ModelDecision(spokenReply: "Game complete.", done: true)
+            ])
+            let screen = FakeScreenCapture(frames: [makeFrame(seq: 1, hash: 0), makeFrame(seq: 2, hash: 0),
+                                                   makeFrame(seq: 3, hash: .max), makeFrame(seq: 4, hash: .max)])
+            let engine = TurnEngine(provider: provider, screen: screen, desktop: desktop, memory: store)
+            let result = await engine.submitInstruction("Play the daily game")
+            try check(result.succeeded)
+            try checkEqual(await provider.callCount, 2)
+            try checkEqual(await provider.contexts.last?.frame.sequence, 4)
+            try check(await desktop.executedActions.isEmpty, "Interactive waits should wake on the new frame")
+        }
         // A promise, a wait marked done and a move marked done all need another
         // look. Only the last observation establishes the requested outcome.
         do {
